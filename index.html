@@ -251,7 +251,7 @@
   .app-header {
     position: sticky; top: 0; z-index: 30;
     background: var(--bg);
-    padding: 12px 16px 8px; padding-top: calc(12px + var(--safe-top));
+    padding: 12px 16px 8px; padding-top: calc(12px + env(safe-area-inset-top, 0px));
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
   }
   .hdr-title-wrap { min-width: 0; flex: 1; }
@@ -311,8 +311,10 @@
     position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
     z-index: 100; background: var(--bg); overflow: hidden;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 24px; text-align: center;
+    padding: 24px; padding-top: calc(24px + env(safe-area-inset-top, 0px)); text-align: center;
     transition: opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1);
+    will-change: transform, opacity;
+    transform: translateZ(0);
   }
   #intro-screen.fade-out { opacity: 0; pointer-events: none; }
   .intro-mark {
@@ -324,7 +326,9 @@
     display: flex; align-items: center; justify-content: center;
     margin-bottom: 18px;
     will-change: transform, opacity;
+    transform: translateZ(0);
     animation: introLogoIn 0.46s cubic-bezier(0.22, 1.38, 0.36, 1) both;
+    animation-play-state: paused;
   }
   html[data-theme="dark"] .intro-mark {
     border-color: rgba(255, 255, 255, 0.14);
@@ -335,18 +339,36 @@
     background: linear-gradient(105deg, transparent 20%, rgba(255,255,255,0.22) 50%, transparent 80%);
     transform: skewX(-18deg); pointer-events: none;
     animation: introShine 0.72s 0.36s cubic-bezier(0.25, 0.8, 0.25, 1) both;
+    animation-play-state: paused;
   }
   .intro-svg-ring {
     stroke-dasharray: 64; stroke-dashoffset: 64;
+    will-change: transform, opacity;
+    transform: translateZ(0);
     animation: introDrawRing 0.42s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    animation-play-state: paused;
   }
   .intro-svg-check {
     stroke-dasharray: 16; stroke-dashoffset: 16;
+    will-change: transform, opacity;
+    transform: translateZ(0);
     animation: introDrawCheck 0.28s 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+    animation-play-state: paused;
   }
   .intro-text-group {
     transition: opacity 0.18s ease, transform 0.18s ease;
+    will-change: transform, opacity;
+    transform: translateZ(0);
     animation: introTextIn 0.44s 0.22s cubic-bezier(0.2, 0, 0, 1) both;
+    animation-play-state: paused;
+  }
+  #intro-screen.intro-go .intro-mark,
+  #intro-screen.intro-go .intro-mark-shine,
+  #intro-screen.intro-go .intro-svg-ring,
+  #intro-screen.intro-go .intro-svg-check,
+  #intro-screen.intro-go .intro-text-group,
+  #intro-screen.intro-go #intro-skip-btn {
+    animation-play-state: running;
   }
   .intro-title { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
   .intro-sub { margin-top: 4px; font-size: 14px; color: var(--muted); font-weight: 500; }
@@ -354,6 +376,7 @@
   #intro-skip-btn {
     margin-top: 22px; transition: opacity 0.16s ease;
     animation: introTextIn 0.4s 0.35s cubic-bezier(0.2, 0, 0, 1) both;
+    animation-play-state: paused;
   }
   #intro-screen.launching .intro-text-group,
   #intro-screen.launching #intro-skip-btn {
@@ -851,7 +874,7 @@
       showMore: 'Показать ещё...',
       foundCount: 'Найдено',
       noMatches: 'Ничего не найдено. Нажмите «+ Свое»!',
-      aboutDev: 'Check Save v1.0.1 · Разработчик: Slava Saver',
+      aboutDev: 'Check Save v1.0.2 · Разработчик: Slava Saver',
       aboutDesc: '100% автономный трекер питания и белка без рекламы, серверов и подписок.',
       aboutDisclaimer: 'Носит информационный характер и не заменяет консультацию врача.',
       infoGotIt: 'Понятно',
@@ -1049,7 +1072,7 @@
       showMore: 'Show more...',
       foundCount: 'Found',
       noMatches: 'No matches. Try "+ Custom"!',
-      aboutDev: 'Check Save v1.0.1 · Built by Slava Saver',
+      aboutDev: 'Check Save v1.0.2 · Built by Slava Saver',
       aboutDesc: '100% offline calorie & protein tracker with zero ads, servers, or subscriptions.',
       aboutDisclaimer: 'For informational purposes only; not medical advice.',
       infoGotIt: 'Got it',
@@ -2941,8 +2964,10 @@
     const cap = window.Capacitor;
     if (!cap || !cap.Plugins || !cap.Plugins.StatusBar) return;
     const isDark = state.theme === 'dark';
+    const bg = isDark ? '#0D0F14' : '#F6F7FA';
+    try { cap.Plugins.StatusBar.setOverlaysWebView({ overlay: true }); } catch {}
     try {
-      cap.Plugins.StatusBar.setBackgroundColor({ color: isDark ? '#0D0F14' : '#F6F7FA' });
+      cap.Plugins.StatusBar.setBackgroundColor({ color: bg });
       cap.Plugins.StatusBar.setStyle({ style: isDark ? 'DARK' : 'LIGHT' });
     } catch {}
   }
@@ -3017,7 +3042,10 @@
     };
     skipBtn.onclick = e => { e.stopPropagation(); launchOut(true); };
     intro.onclick = () => launchOut(true);
-    setTimeout(() => launchOut(false), 1400);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      intro.classList.add('intro-go');
+      setTimeout(() => launchOut(false), 1400);
+    }));
   }
 
   function initCapacitorBackButton() {
@@ -3046,18 +3074,20 @@
   window.__CheckSaveDebug = { calcTargets, getDayStatus, deleteFoodWithUndo, openInfoModal };
 
   (async function boot() {
+    let introDone;
+    const introFinished = new Promise(resolve => { introDone = resolve; });
+    playIntro(introDone);
     await loadAllData();
     let recovered = null;
     if (!state.onboarded) recovered = await tryReadNativeRecovery();
     applyTheme();
     initCapacitorBackButton();
     renderAll();
-    playIntro(() => {
-      if (!state.onboarded) {
-        if (recovered) openRecoveryModal(recovered);
-        else showOnboarding();
-      }
-    });
+    await introFinished;
+    if (!state.onboarded) {
+      if (recovered) openRecoveryModal(recovered);
+      else showOnboarding();
+    }
   })();
 })();
 </script>
