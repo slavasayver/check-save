@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Check Save</string>
+    <string name="title_activity_main">Check Save</string>
+    <string name="package_name">com.checksave.app</string>
+    <string name="custom_url_scheme">com.checksave.app</string>
+</resources>
