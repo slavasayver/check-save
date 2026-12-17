@@ -54,6 +54,11 @@ Built by an indie developer (**SlavaSaver**) while losing weight and getting tir
 ### 1. Android APK
 Download the latest signed **`CheckSave.apk`** from [**Releases**](../../releases).
 
+> **Verified build:** the release `CheckSave.apk` is built on **GitHub Actions** from clean source code with **SLSA provenance attestation**. Verify it locally:
+> ```bash
+> gh attestation verify CheckSave.apk -R slavasayver/check-save
+> ```
+
 ### 2. Web / Browser (PC, iOS, Android)
 Serve the `www/` folder locally (or upload `www/` to GitHub Pages / Itch.io HTML5):
 ```bash

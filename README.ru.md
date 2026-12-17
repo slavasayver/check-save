@@ -54,6 +54,11 @@
 ### 1. Android APK
 Скачайте готовый подписанный файл **`CheckSave.apk`** из раздела [**Releases**](../../releases).
 
+> **Проверенная сборка:** релизный `CheckSave.apk` собирается на **GitHub Actions** из чистого исходного кода с **SLSA provenance attestation**. Проверить локально:
+> ```bash
+> gh attestation verify CheckSave.apk -R slavasayver/check-save
+> ```
+
 ### 2. Веб-версия (ПК, iPhone, Android)
 Откройте папку `www/` через любой локальный сервер (или на GitHub Pages / Itch.io):
 ```bash
