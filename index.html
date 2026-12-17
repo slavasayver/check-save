@@ -802,6 +802,7 @@
       photoErr: 'Не удалось обработать фото',
       gramsErr: 'Укажите вес продукта больше 0 г',
       weightRangeErr: 'Введите вес от 25 до 350 кг',
+      ageMinErr: 'До 18 лет дефицит отключён — установлено поддержание (0%, TDEE). Минимум для дефицита: 18 лет.',
       exportOk: 'Резервная копия создана',
       confirmOk: 'Подтвердить',
       confirmDeleteAction: 'Удалить всё',
@@ -850,7 +851,7 @@
       showMore: 'Показать ещё...',
       foundCount: 'Найдено',
       noMatches: 'Ничего не найдено. Нажмите «+ Свое»!',
-      aboutDev: 'Check Save v1.0 · Разработчик: Slava Saver',
+      aboutDev: 'Check Save v1.0.1 · Разработчик: Slava Saver',
       aboutDesc: '100% автономный трекер питания и белка без рекламы, серверов и подписок.',
       aboutDisclaimer: 'Носит информационный характер и не заменяет консультацию врача.',
       infoGotIt: 'Понятно',
@@ -999,6 +1000,7 @@
       photoErr: 'Could not process photo',
       gramsErr: 'Enter weight greater than 0 g',
       weightRangeErr: 'Enter weight between 25 and 350 kg',
+      ageMinErr: 'Deficit disabled under 18 — set to Maintenance (0% TDEE). Minimum age for deficit: 18.',
       exportOk: 'Backup file exported',
       confirmOk: 'Confirm',
       confirmDeleteAction: 'Reset All',
@@ -1047,7 +1049,7 @@
       showMore: 'Show more...',
       foundCount: 'Found',
       noMatches: 'No matches. Try "+ Custom"!',
-      aboutDev: 'Check Save v1.0 · Built by Slava Saver',
+      aboutDev: 'Check Save v1.0.1 · Built by Slava Saver',
       aboutDesc: '100% offline calorie & protein tracker with zero ads, servers, or subscriptions.',
       aboutDisclaimer: 'For informational purposes only; not medical advice.',
       infoGotIt: 'Got it',
@@ -1105,6 +1107,17 @@
     if (dbPromise) return dbPromise;
     dbPromise = new Promise(resolve => {
       if (!window.indexedDB) return resolve(null);
+      let settled = false;
+      const done = db => {
+        if (settled) {
+          try { if (db && db.close) db.close(); } catch {}
+          return;
+        }
+        settled = true;
+        clearTimeout(timer);
+        resolve(db);
+      };
+      const timer = setTimeout(() => done(null), 600);
       try {
         const req = indexedDB.open(IDB_NAME, IDB_VER);
         req.onupgradeneeded = e => {
@@ -1112,9 +1125,10 @@
           if (!db.objectStoreNames.contains('appState')) db.createObjectStore('appState', { keyPath: 'id' });
           if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      } catch { resolve(null); }
+        req.onsuccess = () => done(req.result);
+        req.onerror = () => done(null);
+        req.onblocked = () => done(null);
+      } catch { done(null); }
     });
     return dbPromise;
   }
@@ -1196,19 +1210,38 @@
     return false;
   }
 
-  let docBackupTimer = null, nativeWritePending = false;
+  let docBackupTimer = null, nativeWritePending = false, nativeBackupGen = 0;
   async function writeNativeBackupNow() {
     const cap = window.Capacitor;
     if (!cap || !cap.isNativePlatform || !cap.isNativePlatform() || !cap.Plugins || !cap.Plugins.Filesystem) return;
     nativeWritePending = false;
+    const gen = nativeBackupGen;
     const fs = cap.Plugins.Filesystem;
     const jsonStr = JSON.stringify({ app: 'CheckSave', exportedAt: new Date().toISOString(), state, photos });
+    if (gen !== nativeBackupGen) return;
     try {
       await fs.writeFile({ path: AUTOSAVE_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
     } catch {}
+    if (gen !== nativeBackupGen) return;
     try {
       if (await canUsePublicDocsSilently(fs)) {
+        if (gen !== nativeBackupGen) return;
         await fs.writeFile({ path: AUTOSAVE_DOC_PATH, data: jsonStr, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+      }
+    } catch {}
+  }
+
+  async function deleteNativeBackups() {
+    nativeBackupGen++;
+    clearTimeout(docBackupTimer); docBackupTimer = null;
+    nativeWritePending = false;
+    const cap = window.Capacitor;
+    if (!cap || !cap.isNativePlatform || !cap.isNativePlatform() || !cap.Plugins || !cap.Plugins.Filesystem) return;
+    const fs = cap.Plugins.Filesystem;
+    try { await fs.deleteFile({ path: AUTOSAVE_DOC_PATH, directory: 'DATA' }); } catch {}
+    try {
+      if (await canUsePublicDocsSilently(fs)) {
+        await fs.deleteFile({ path: AUTOSAVE_DOC_PATH, directory: 'DOCUMENTS' });
       }
     } catch {}
   }
@@ -1256,7 +1289,7 @@
   }
 
   let toastTimer = null, statusTimer = null;
-  function showToast(msg, undoCb = null) {
+  function showToast(msg, undoCb = null, customMs = null) {
     const el = document.getElementById('toast');
     el.innerHTML = '';
     const span = document.createElement('span'); span.textContent = msg; el.appendChild(span);
@@ -1268,7 +1301,7 @@
     } else el.classList.remove('has-action');
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show', 'has-action'), undoCb ? 4500 : 1300);
+    toastTimer = setTimeout(() => el.classList.remove('show', 'has-action'), customMs || (undoCb ? 4500 : (String(msg).length > 36 ? 3200 : 1300)));
   }
 
   function flashStatusSaved(showToastMsg = false) {
@@ -1296,13 +1329,15 @@
   function calcTargets(prof = state.profile) {
     const w = Math.max(30, parseNum(prof.currentWeight) || 70);
     const h = Math.max(120, parseNum(prof.height) || 170);
-    const age = Math.max(14, parseNum(prof.age) || 28);
+    const rawAge = parseNum(prof.age);
+    const age = Math.min(120, Math.max(18, rawAge || 28));
     const tw = Math.max(30, parseNum(prof.targetWeight) || w);
     const bmi = round1(w / Math.pow(h / 100, 2));
     const bmr = prof.sex === 'M' ? (10 * w + 6.25 * h - 5 * age + 5) : (10 * w + 6.25 * h - 5 * age - 161);
     const tdee = bmr * (parseNum(prof.pal) || 1.55);
     const rawDef = prof.deficitPct != null && prof.deficitPct !== '' ? parseNum(prof.deficitPct) : 20;
-    const defPct = isNaN(rawDef) ? 20 : Math.max(0, rawDef);
+    let defPct = isNaN(rawDef) ? 20 : Math.max(0, rawDef);
+    if (rawAge && rawAge < 18) defPct = 0;
     let deficitKcal = tdee * (defPct / 100);
     if (defPct >= 25) deficitKcal = Math.min(deficitKcal, 600);
     const rawTarget = tdee - deficitKcal;
@@ -2583,7 +2618,7 @@
               <button type="button" class="seg-ctrl-btn ${prof.sex==='F'?'active':''}" data-setsex="F">${state.lang==='ru'?'Ж':'F'}</button>
             </div>
           </div>
-          <div class="form-row"><label>${esc(t.age)}</label><input type="number" inputmode="numeric" class="input" id="set-age" value="${prof.age}" /></div>
+          <div class="form-row"><label>${esc(t.age)}</label><input type="number" inputmode="numeric" min="18" max="120" class="input" id="set-age" value="${prof.age}" /></div>
           <div class="form-row"><label>${esc(t.height)}</label><input type="number" inputmode="numeric" class="input" id="set-height" value="${prof.height}" /></div>
         </div>
         <div class="grid-3">
@@ -2692,7 +2727,10 @@
 
     document.getElementById('set-save-btn').onclick = () => {
       const actSex = el.querySelector('[data-setsex].active'); if (actSex) prof.sex = actSex.getAttribute('data-setsex');
-      prof.age = Math.max(14, parseNum(document.getElementById('set-age').value) || 28);
+      const rawEnteredAge = parseNum(document.getElementById('set-age').value);
+      const enteredAge = (isNaN(rawEnteredAge) || !rawEnteredAge) ? 28 : rawEnteredAge;
+      const under18 = enteredAge < 18;
+      prof.age = Math.min(120, Math.max(18, enteredAge));
       prof.height = Math.max(120, parseNum(document.getElementById('set-height').value) || 175);
       prof.startWeight = round1(Math.max(25, parseNum(document.getElementById('set-sw').value) || 80));
       const newCw = round1(Math.max(25, parseNum(document.getElementById('set-cw').value) || 80));
@@ -2703,15 +2741,20 @@
       prof.pal = parseNum(document.getElementById('set-pal').value) || 1.55;
       const defVal = parseNum(document.getElementById('set-def').value);
       prof.deficitPct = isNaN(defVal) ? 20 : defVal;
+      if (under18) prof.deficitPct = 0;
       prof.proteinPerKg = parseNum(prRange.value) || 1.8;
       prof.useTargetForProtein = document.getElementById('set-ptarget').checked;
       saveState(false, true); renderAll();
+      if (under18) showToast(T().ageMinErr, null, 3800);
     };
     document.getElementById('btn-export').onclick = exportBackup;
     document.getElementById('btn-import').onclick = () => { const inp = document.getElementById('backup-file-input'); inp.value = ''; inp.click(); };
     document.getElementById('btn-reset').onclick = () => {
       confirmModal(t.resetConfirm, async () => {
-        localStorage.removeItem(LS_KEY); await idbClear('appState'); await idbClear('photos');
+        clearTimeout(docBackupTimer); docBackupTimer = null; nativeWritePending = false;
+        try { localStorage.removeItem(LS_KEY); } catch {}
+        await idbClear('appState'); await idbClear('photos');
+        await deleteNativeBackups();
         state = defaultState(); photos = {}; applyTheme(); renderAll(); showOnboarding();
       }, t.confirmDeleteAction);
     };
@@ -2794,7 +2837,15 @@
   function showOnboarding() {
     const overlay = document.getElementById('onboarding-overlay'), sheet = document.getElementById('onboarding-sheet');
     overlay.classList.remove('hidden');
-    let step = 1; const draft = { ...state.profile }; let pTargetTouched = false;
+    let step = 1; const draft = { ...state.profile }; let pTargetTouched = false; let obUnder18 = false;
+
+    const readStep1Age = () => {
+      const raw = parseNum(document.getElementById('ob-age').value);
+      const ageVal = (isNaN(raw) || !raw) ? 28 : raw;
+      draft.height = Math.max(120, Number(document.getElementById('ob-height').value) || 175);
+      if (ageVal < 18) { obUnder18 = true; draft.age = 18; draft.deficitPct = 0; }
+      else { obUnder18 = false; draft.age = Math.min(120, Math.max(18, ageVal)); }
+    };
 
     const renderStep = () => {
       const t = T(), calc = calcTargets(draft);
@@ -2803,14 +2854,15 @@
         content = `
           <div class="form-row"><label>${esc(t.langLabel)}</label><div class="grid-2"><button class="chip ${state.lang==='ru'?'active':''}" id="ob-ru" style="justify-content:center;">Русский</button><button class="chip ${state.lang==='en'?'active':''}" id="ob-en" style="justify-content:center;">English</button></div></div>
           <div class="form-row"><label>${esc(t.sex)}</label><div class="grid-2"><button class="chip ${draft.sex==='M'?'active':''}" id="ob-sex-m" style="justify-content:center;">${esc(t.male)}</button><button class="chip ${draft.sex==='F'?'active':''}" id="ob-sex-f" style="justify-content:center;">${esc(t.female)}</button></div></div>
-          <div class="grid-2"><div class="form-row"><label>${esc(t.age)}</label><input type="number" class="input" id="ob-age" value="${draft.age}" /></div><div class="form-row"><label>${esc(t.height)}</label><input type="number" class="input" id="ob-height" value="${draft.height}" /></div></div>`;
+          <div class="grid-2"><div class="form-row"><label>${esc(t.age)}</label><input type="number" inputmode="numeric" min="18" max="120" class="input" id="ob-age" value="${draft.age}" /></div><div class="form-row"><label>${esc(t.height)}</label><input type="number" class="input" id="ob-height" value="${draft.height}" /></div></div>`;
       } else if (step === 2) {
         content = `
           <div class="grid-2"><div class="form-row"><label>${esc(t.curWeightLabel)}</label><input type="number" step="0.1" class="input" id="ob-cw" value="${draft.currentWeight}" /></div><div class="form-row"><label>${esc(t.targetWeightLabel)}</label><input type="number" step="0.1" class="input" id="ob-tw" value="${draft.targetWeight}" /></div></div>
           <div class="form-row"><label>${esc(t.activityLabel)}</label><select class="select" id="ob-pal">${t.palOptions.map(o => `<option value="${o.v}" ${Number(draft.pal)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select><div class="small muted" style="margin-top:5px;">${esc(t.activityHint)}</div></div>`;
       } else if (step === 3) {
+        const defSelected = obUnder18 ? 0 : (draft.deficitPct != null ? Number(draft.deficitPct) : 20);
         content = `
-          <div class="form-row"><label>${esc(t.deficitLabel)}</label><select class="select" id="ob-def">${t.deficitOptions.map(o => `<option value="${o.v}" ${(draft.deficitPct!=null?Number(draft.deficitPct):20)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select></div>
+          <div class="form-row"><label>${esc(t.deficitLabel)}</label><select class="select" id="ob-def" ${obUnder18 ? 'disabled' : ''}>${t.deficitOptions.map(o => `<option value="${o.v}" ${defSelected===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select></div>
           <div class="form-row">
             <div class="row-between" style="margin-bottom:4px;">
               <span class="small muted semibold">${esc(t.proteinRateLabel)}</span>
@@ -2840,7 +2892,7 @@
         <div class="modal-body">${content}<div style="display:flex;gap:10px;margin-top:18px;">${step > 1 ? `<button class="btn" id="ob-back">${esc(t.obBack)}</button>` : ''}<button class="btn btn-ink" id="ob-next" style="flex:1;">${esc(step < 4 ? t.obNext : t.obFinish)}</button></div></div>`;
 
       if (step === 1) {
-        const keep1 = () => { draft.age = Math.max(14, Number(document.getElementById('ob-age').value) || 28); draft.height = Math.max(120, Number(document.getElementById('ob-height').value) || 175); };
+        const keep1 = () => { readStep1Age(); };
         document.getElementById('ob-ru').onclick = () => { keep1(); state.lang = 'ru'; renderStep(); };
         document.getElementById('ob-en').onclick = () => { keep1(); state.lang = 'en'; renderStep(); };
         document.getElementById('ob-sex-m').onclick = () => { keep1(); draft.sex = 'M'; renderStep(); };
@@ -2852,7 +2904,7 @@
         if (ptEl) ptEl.onchange = () => { pTargetTouched = true; };
       }
       const saveStepInputs = () => {
-        if (step === 1) { draft.age = Math.max(14, parseNum(document.getElementById('ob-age').value) || 28); draft.height = Math.max(120, parseNum(document.getElementById('ob-height').value) || 175); }
+        if (step === 1) { readStep1Age(); }
         else if (step === 2) {
           draft.currentWeight = round1(Math.max(30, parseNum(document.getElementById('ob-cw').value) || 80));
           draft.startWeight = draft.currentWeight;
@@ -2861,7 +2913,7 @@
           if (!pTargetTouched) draft.useTargetForProtein = (draft.currentWeight / Math.pow(draft.height / 100, 2)) >= 30;
         } else if (step === 3) {
           const defVal = parseNum(document.getElementById('ob-def').value);
-          draft.deficitPct = isNaN(defVal) ? 20 : defVal;
+          draft.deficitPct = obUnder18 ? 0 : (isNaN(defVal) ? 20 : defVal);
           draft.proteinPerKg = parseNum(document.getElementById('ob-prate').value) || 1.8;
           draft.useTargetForProtein = document.getElementById('ob-ptarget').checked;
         }
@@ -2870,6 +2922,7 @@
       if (backBtn) backBtn.onclick = () => { saveStepInputs(); step--; renderStep(); };
       document.getElementById('ob-next').onclick = () => {
         saveStepInputs();
+        if (step === 1 && obUnder18) showToast(t.ageMinErr, null, 3800);
         if (step < 4) { step++; renderStep(); }
         else {
           state.profile = { ...draft, startDate: todayISO() };
