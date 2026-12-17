@@ -1,117 +1,142 @@
-name: Build APK
+name: Build Android APK & Web Bundle
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
+    branches: [main]
+    tags: ['v*']
   pull_request:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
-  build-apk:
+  build:
+    name: Build APK & Web ZIP
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: '24'
+          cache: 'npm'
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v6
         with:
-          distribution: temurin
-          java-version: 21
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Ensure Android SDK 37 platform & build-tools
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          if [ ! -d "$SDK_ROOT/platforms/android-37" ] && [ ! -d "$SDK_ROOT/platforms/android-37.0" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37.0" || "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-37"
+          fi
+          if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -sfn "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
+          fi
+          if [ ! -d "$SDK_ROOT/build-tools/37.0.0" ]; then
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" "build-tools;37.0.0" || true
+          fi
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
-      - name: Install npm dependencies
-        run: npm ci
+      - name: Install npm dependencies & sync Capacitor
+        run: |
+          npm ci
+          npx cap sync android
 
-      - name: Sync Capacitor web assets
-        run: npx cap sync android
-
-      - name: Make gradlew executable
-        run: chmod +x android/gradlew
-
-      - name: Decode Android keystore
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Configure release signing (when Secrets are set)
+        id: signing
+        if: github.event_name != 'pull_request'
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not configured"
-            exit 1
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > CheckSave-release.keystore
+            {
+              echo "storeFile=../../CheckSave-release.keystore"
+              echo "storePassword=$STORE_PASS"
+              echo "keyAlias=${KEY_ALIAS:-checksave}"
+              echo "keyPassword=$KEY_PASS"
+            } > android/keystore.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > CheckSave-release.keystore
 
-      - name: Configure release signing
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Build Android APK
         run: |
-          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error::Android signing secrets are not configured"
-            exit 1
+          mkdir -p dist
+          chmod +x android/gradlew
+          cd android
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../dist/CheckSave.apk
+          else
+            ./gradlew assembleRelease assembleDebug --no-daemon
+            cp app/build/outputs/apk/release/app-release-unsigned.apk ../dist/CheckSave-unsigned.apk
+            cp app/build/outputs/apk/debug/app-debug.apk ../dist/CheckSave-debug.apk
           fi
-          cat > android/keystore.properties <<EOF
-          storeFile=../../CheckSave-release.keystore
-          storePassword=$ANDROID_KEYSTORE_PASSWORD
-          keyAlias=$ANDROID_KEY_ALIAS
-          keyPassword=$ANDROID_KEY_PASSWORD
-          EOF
 
-      - name: Build signed release APK
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: cd android && ./gradlew assembleRelease --no-daemon
-
-      - name: Build debug APK
-        if: "!startsWith(github.ref, 'refs/tags/v')"
-        run: cd android && ./gradlew assembleDebug --no-daemon
-
-      - name: Prepare release artifacts
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          cp android/app/build/outputs/apk/release/app-release.apk CheckSave.apk
-          cd www
-          zip -r ../check-save-web.zip index.html database.js fonts
-
-      - name: Upload debug APK artifact
-        if: "!startsWith(github.ref, 'refs/tags/v')"
-        uses: actions/upload-artifact@v4
-        with:
-          name: CheckSave-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Attest release artifacts (SLSA provenance)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: |
-            CheckSave.apk
-            check-save-web.zip
-
-      - name: Upload release assets
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            CheckSave.apk
-            check-save-web.zip
-          fail_on_unmatched_files: true
-
-      - name: Clean up signing files
+      - name: Clean up temporary signing files
         if: always()
         run: rm -f CheckSave-release.keystore android/keystore.properties
+
+      - name: Package Web HTML5 ZIP (for Itch.io)
+        run: |
+          mkdir -p dist
+          (cd www && zip -r ../dist/check-save-web.zip .)
+
+      - name: Generate SLSA Build Provenance Attestation
+        if: github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: 'dist/*'
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: check-save-build
+          path: dist/*
+
+  release:
+    name: Attach artifacts to GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: check-save-build
+          path: dist
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Check Save $TAG" --generate-notes
+          fi
