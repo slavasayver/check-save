@@ -7,6 +7,7 @@
     <img src="https://img.shields.io/badge/Реклама%20и%20слежка-0-2563EB?style=flat-square" alt="Без рекламы" />
     <img src="https://img.shields.io/badge/Лицензия-MIT-111318?style=flat-square" alt="MIT License" />
     <img src="https://img.shields.io/badge/Платформа-Android%20%7C%20Web-EA580C?style=flat-square" alt="Android | Web" />
+    <a href="https://github.com/slavasayver/check-save/actions/workflows/build-apk.yml"><img src="https://github.com/slavasayver/check-save/actions/workflows/build-apk.yml/badge.svg" alt="Build APK" /></a>
   </p>
   <p>
     <b>🌐 Язык / Language:</b> &nbsp;
@@ -76,4 +77,4 @@ cd android && ./gradlew assembleRelease   # на Windows: gradlew.bat assembleRe
 - **Сторонние компоненты:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-*Автор: **SlavaSaver** · Сейчас в разработке мой основной проект — **2D психологическая хоррор-драма**. Подписывайтесь на [YouTube](https://youtube.com/@slavasayver) и [Telegram](https://t.me/UNTAKEN330), если любите честные инди-проекты!*
+*Автор: **SlavaSaver** · Сейчас в разработке мой основной проект — **2D психологическая хоррор-драма**. Подписывайтесь на [YouTube](https://youtube.com/@slavasayver) и [Telegram](https://t.me/Sayvver), если любите честные инди-проекты!*

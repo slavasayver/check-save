@@ -1,13 +1,13 @@
 {
   "name": "check-save",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "main": "database.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "description": "",
   "dependencies": {
     "@capacitor/android": "^9.2.0",
