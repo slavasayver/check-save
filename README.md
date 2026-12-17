@@ -1,63 +1,79 @@
-# Check Save (Чек Сейв) — Offline Calorie & Protein Tracker
-
-> **100% Free · 100% Offline · Open Source (MIT) · Zero Ads · Zero Subscriptions**  
-> Created by **SlavaSaver**
-
-[Русский](#описание-ru) · [English](#overview-en)
+<div align="center">
+  <img src="assets/banner_github_1200x480.png" alt="Check Save Banner" width="100%" />
+  <h1>Check Save (Чек Сейв)</h1>
+  <p><b>100% Offline, Free & Open-Source Calorie, Protein & Weight Tracker</b></p>
+  <p>
+    <img src="https://img.shields.io/badge/Offline-100%25-16A34A?style=flat-square" alt="100% Offline" />
+    <img src="https://img.shields.io/badge/Ads%20%26%20Tracking-Zero-2563EB?style=flat-square" alt="Zero Ads" />
+    <img src="https://img.shields.io/badge/License-MIT-111318?style=flat-square" alt="MIT License" />
+    <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Web-EA580C?style=flat-square" alt="Platform" />
+  </p>
+  <p>
+    <b>🌐 Language / Язык:</b> &nbsp;
+    <b>🇬🇧 English</b> &nbsp;|&nbsp; <a href="README.ru.md">🇷🇺 Русский</a>
+  </p>
+</div>
 
 ---
 
-## Описание (RU)
+## Why Check Save?
 
-**Check Save (Чек Сейв)** — автономный трекер калорий, белка и веса для Android и браузера. Создан для тех, кто худеет, набирает норму белка или просто хочет поддерживать вес без платных подписок, назойливой рекламы и регистрации.
+Built by an indie developer (**SlavaSaver**) while losing weight and getting tired of bloated calorie apps locked behind subscriptions, ads, and mandatory cloud accounts.
 
-### Основные возможности
-- **Научный расчёт нормы (Миффлин — Сан-Жеор + PAL):**
-  - 4 режима: **Поддержание веса (0%, TDEE)**, Мягкий (`-15%`), Оптимальный (`-20%`), Интенсивный (`-25%`, не более `-600 ккал`).
-  - Встроенный защитный минимум (`1200 ккал` Ж / `1500 ккал` М).
-  - Понятные подсказки `(i)` прямо в интерфейсе.
-- **Фокус на белке (`1.6–2.2 г/кг`):** защита мышц и сытость, плюс расчёт на целевой вес при высоком ИМТ.
-- **606 продуктов и блюд оффлайн (`www/database.js`):** 489 точных продуктов (сырые и готовые) + 117 блюд с порциями, а также создание своих продуктов («+ Свое»), «Избранное» и «Недавние».
-- **Календарь и серия:** цветовая индикация дней (`<85%`, `85–105%`, `>105%`) и золотая звезда `★` за выполнение нормы белка.
-- **Динамика веса и фото-трансформация:** 7-дневный тренд (скользящая средняя), недельная статистика КБЖУ и локальное сравнение фото «Старт / 50% / Финал» со шторкой «До / После».
-- **Надёжный локальный сейв:** `localStorage` + `IndexedDB` + нативное резервирование на Android + ручной экспорт/импорт `.json`.
-- **Два языка (RU / EN) и две темы (Светлая / Тёмная).**
+- **100% Offline & Private:** Zero servers, zero ads, zero analytics SDKs. All food logs, weight history, and transformation photos stay locally on your device (`localStorage`, `IndexedDB`, and local Android backups).
+- **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%` capped at `-600 kcal`) with protected safety floors (`1200 kcal` F / `1500 kcal` M).
+- **Protein Priority (`1.6–2.2 g/kg`):** Protects lean muscle during a cut and keeps you full, with optional target-weight basis for high BMI and built-in `(i)` explainers.
+- **606+ Built-In Foods & Dishes:** 489 exact ingredients (raw & cooked) + 117 dishes with portion sizes, custom food creator, Favorites, and Recent history.
+- **7-Day Weight Trend & Calendar:** Rolling 7-day moving average chart to filter out daily water fluctuations, plus a color-coded calendar with Gold Stars (`★`) for hitting protein targets.
+- **Before / After Photo Transformation:** Local Start / 50% / Final photo slots with an interactive comparison slider.
+- **Bilingual & Dual-Theme:** Instant `EN / RU` and `Light / Dark` switching.
 
-### Быстрый запуск в браузере (и HTML5 для Itch.io)
-Просто откройте `www/index.html` через любой локальный веб-сервер (или упакуйте содержимое `www/` в ZIP для HTML5-релиза на Itch.io):
+---
+
+## Preview & Demo
+
+<div align="center">
+  <img src="assets/demo_showcase.gif" alt="Check Save App Demo" width="320" />
+</div>
+
+<br/>
+
+<div align="center">
+  <img src="assets/screenshots/en/01_today_en.png" width="18%" />
+  <img src="assets/screenshots/en/02_fooddb_en.png" width="18%" />
+  <img src="assets/screenshots/en/03_calendar_en.png" width="18%" />
+  <img src="assets/screenshots/en/04_progress_en.png" width="18%" />
+  <img src="assets/screenshots/en/05_science_en.png" width="18%" />
+</div>
+
+---
+
+## Installation & Running
+
+### 1. Android APK
+Download the latest signed **`CheckSave.apk`** from [**Releases**](../../releases).
+
+### 2. Web / Browser (PC, iOS, Android)
+Serve the `www/` folder locally (or upload `www/` to GitHub Pages / Itch.io HTML5):
 ```bash
 npx serve www
 ```
 
-### Сборка Android APK из исходников
-1. Установите **Node.js (v18+)** и **Android SDK** (Android Studio).
-2. Установите зависимости:
-   ```bash
-   npm install
-   ```
-3. Для подписанной release-сборки скопируйте `android/keystore.properties.example` в `android/keystore.properties` и укажите ваш `.keystore` и пароли (файл в `.gitignore` и не попадёт в Git).
-4. Синхронизируйте веб-ресурсы и соберите APK:
-   ```bash
-   npx cap sync android
-   cd android
-   ./gradlew assembleRelease   # на Windows: gradlew.bat assembleRelease (или запустите build_apk.bat)
-   ```
+### 3. Build Android APK from Source
+```bash
+npm install
+npx cap sync android
+# Copy android/keystore.properties.example -> android/keystore.properties for release signing
+cd android && ./gradlew assembleRelease   # Windows: gradlew.bat assembleRelease (or run build_apk.bat)
+```
 
 ---
 
-## Overview (EN)
-
-**Check Save** is a lightweight, 100% offline, privacy-first calorie, protein, and weight tracker built with vanilla HTML/CSS/JS and Capacitor for Android.
-
-- **Zero accounts, zero tracking, zero ads** — all data stays on your device.
-- **Science-backed targets** (Mifflin–St Jeor BMR × PAL, safe calorie floors, 0% maintenance or 15–25% fat-loss deficit, 1.6–2.2 g/kg protein focus).
-- **606 built-in bilingual (EN/RU) foods & dishes** + custom food builder.
-- **7-day weight trend chart**, color-coded calendar with protein streaks, local Before/After photo slider, and `.json` backup export/import.
+## Legal & Notices
+- **License:** [MIT License](LICENSE)
+- **Privacy Policy:** [PRIVACY.md](PRIVACY.md) (Zero data collection)
+- **Medical Disclaimer:** [DISCLAIMER.md](DISCLAIMER.md) (Informational nutrition log only)
+- **Third-Party Licenses:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-
-## Правовая информация / Legal
-- Лицензия / License: [MIT](LICENSE)
-- Конфиденциальность / Privacy Policy: [PRIVACY.md](PRIVACY.md)
-- Дисклеймер / Disclaimer: [DISCLAIMER.md](DISCLAIMER.md)
-- Сторонние компоненты / Third-Party Notices: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+*Built by **SlavaSaver** · Currently developing a commercial **2D psychological horror drama** game — follow on [YouTube](https://youtube.com/@slavasayver) & [Telegram](https://t.me/UNTAKEN330) if you enjoy clean, honest indie projects!*
