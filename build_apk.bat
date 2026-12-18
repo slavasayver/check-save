@@ -1,5 +1,5 @@
 @echo off
-echo === Check Save (SlavaSaver) APK Builder ===
+echo === Check Save (slavasayver) APK Builder ===
 if not exist node_modules (
   echo Installing npm dependencies...
   call npm install

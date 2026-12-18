@@ -1,7 +1,7 @@
 # Политика конфиденциальности / Privacy Policy — Check Save (Чек Сейв)
 
 **Дата вступления в силу / Effective Date:** 2026  
-**Автор / Developer:** SlavaSaver
+**Автор / Developer:** slavasayver
 
 ---
 

@@ -9,6 +9,9 @@ android/local.properties
 *.apk
 *.aab
 *.idsig
+*.zip
+dist/
+build/
 
 # Signing keys & secrets (NEVER commit these!)
 *.keystore

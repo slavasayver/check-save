@@ -19,7 +19,7 @@
 
 ## Why Check Save?
 
-Built by an indie developer (**SlavaSaver**) while losing weight and getting tired of bloated calorie apps locked behind subscriptions, ads, and mandatory cloud accounts.
+Built by an indie developer (**slavasayver**) while losing weight and getting tired of bloated calorie apps locked behind subscriptions, ads, and mandatory cloud accounts.
 
 - **100% Offline & Private:** Zero servers, zero ads, zero analytics SDKs. All food logs, weight history, and transformation photos stay locally on your device (`localStorage`, `IndexedDB`, and local Android backups).
 - **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%` capped at `-600 kcal`) with protected safety floors (`1200 kcal` F / `1500 kcal` M).
@@ -82,4 +82,4 @@ cd android && ./gradlew assembleRelease   # Windows: gradlew.bat assembleRelease
 - **Third-Party Licenses:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-*Built by **SlavaSaver** · Currently developing a commercial **2D psychological horror drama** game — follow on [YouTube](https://youtube.com/@slavasayver) & [Telegram](https://t.me/Sayvver) if you enjoy clean, honest indie projects!*
+*Built by **slavasayver** · Currently developing a commercial **2D psychological horror drama** game — follow on [YouTube](https://youtube.com/@slavasayver) & [Telegram](https://t.me/Sayvver) if you enjoy clean, honest indie projects!*
