@@ -69,6 +69,38 @@ if (/maximum-scale=1\.0|user-scalable=no/i.test(html)) {
 // 6b. Ensure portions.js is loaded in index.html
 if (!html.includes('<script src="portions.js"></script>')) errors.push('www/index.html does not load portions.js');
 
+
+// 6c. Validate PWA manifest & Service Worker assets exist
+const manifestPath = path.join(root, 'www/manifest.webmanifest');
+const swPath = path.join(root, 'www/sw.js');
+if (!fs.existsSync(manifestPath)) errors.push('Missing www/manifest.webmanifest');
+else {
+  try {
+    const mf = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (!Array.isArray(mf.icons) || !mf.icons.length) errors.push('manifest.webmanifest missing icons');
+    for (const ic of mf.icons || []) {
+      const ip = path.join(root, 'www', ic.src.replace(/^\.\//, ''));
+      if (!fs.existsSync(ip)) errors.push(`Missing manifest icon: ${ic.src}`);
+    }
+  } catch (e) { errors.push('Invalid manifest.webmanifest: ' + e.message); }
+}
+if (!fs.existsSync(swPath)) errors.push('Missing www/sw.js');
+else {
+  const swTxt = fs.readFileSync(swPath, 'utf8');
+  try { new vm.Script(swTxt, { filename: 'www/sw.js' }); }
+  catch (e) { errors.push('www/sw.js syntax error: ' + e.message); }
+  const arrMatch = swTxt.match(/const ASSETS = \[([\s\S]*?)\];/);
+  if (!arrMatch) errors.push('www/sw.js missing ASSETS list');
+  else {
+    const items = [...arrMatch[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+    for (const it of items) {
+      if (it === './') continue;
+      const fp = path.join(root, 'www', it.replace(/^\.\//, ''));
+      if (!fs.existsSync(fp)) errors.push(`www/sw.js references missing asset: ${it}`);
+    }
+  }
+}
+
 // 7. Ensure version consistency across package.json, build.gradle, index.html
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf8');

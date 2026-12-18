@@ -25,9 +25,9 @@ Built by an indie developer (**slavasayver**) while losing weight and getting ti
 - **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%`, all capped at `-600 kcal/day`) with **18+ adult-only deficit protection** and safety floors (`1200 kcal` F / `1500 kcal` M).
 - **Protein Priority (`1.6–2.2 g/kg`):** Protects lean muscle during a cut and keeps you full, with optional target-weight basis for high BMI and built-in `(i)` explainers.
 - **606+ Built-In Foods & Dishes with Household Units:** 489 exact ingredients (342 with instant **piece / egg size / slice / cup / tbsp / scoop / pack** counters + live gram conversion!) and 117 dishes with portions, smart token search, 1-tap **"Copy yesterday"** for empty meals, custom food creator (with optional unit weight), Favorites, and Recent history.
-- **7-Day Weight Trend & Calendar:** Rolling 7-day moving average chart to filter out daily water fluctuations, plus a color-coded calendar with Gold Stars (`★`) for hitting protein targets.
+- **7-Day Weight Trend, Pace & Honest Calendar:** Rolling 7-day moving average chart with **trend pace (`kg/wk`) & ETA to goal**, plus a color-coded calendar with Gold Stars (`★`) and **per-day target snapshots** so changing your goal never recolors past days.
 - **Before / After Photo Transformation:** Local Start / 50% / Final photo slots with an interactive comparison slider.
-- **Bilingual & Dual-Theme:** Instant `EN / RU` and `Light / Dark` switching.
+- **Recipes, Meal Move & Installable PWA:** Built-in multi-ingredient **Recipe Builder**, 1-tap meal slot moving, **offline Service Worker (`sw.js` + `manifest.webmanifest`)** for iOS/Desktop PWA, and instant `EN / RU` + `Light / Dark` switching.
 
 ---
 

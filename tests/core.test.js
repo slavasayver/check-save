@@ -255,3 +255,67 @@ test('sanitizeCustomFoods preserves valid custom units and drops invalid ones', 
   assert.equal(cleaned[0].units[0].g, 60);
   assert.equal(cleaned[1].units, undefined);
 });
+
+test('historical day target snapshots keep past days honest after goal changes', () => {
+  const days = Core.sanitizeDays({
+    '2026-12-01': {
+      items: [{ meal: 'lunch', grams: 500, kcal100: 400, p100: 30, f100: 10, c100: 40 }],
+      targets: { targetKcal: 2000, proteinG: 140 }
+    },
+    '2026-12-02': {
+      items: [{ meal: 'lunch', grams: 500, kcal100: 400, p100: 30, f100: 10, c100: 40 }],
+      targets: { targetKcal: 100, proteinG: 9999 } // invalid, must be dropped
+    }
+  });
+  assert.deepEqual(days['2026-12-01'].targets, { targetKcal: 2000, proteinG: 140 });
+  assert.equal(days['2026-12-02'].targets, undefined);
+
+  // Today's target dropped to 1600 kcal -> Dec 1 stays GREEN against its 2000 kcal snapshot!
+  const dec1 = Core.getDayStatus(days, '2026-12-01', { targetKcal: 1600, proteinG: 180 });
+  assert.equal(dec1.status, 'green');
+  assert.equal(dec1.star, true);
+  assert.equal(dec1.targets.targetKcal, 2000);
+
+  // Dec 2 has no snapshot -> falls back to current 1600 kcal -> RED
+  const dec2 = Core.getDayStatus(days, '2026-12-02', { targetKcal: 1600, proteinG: 180 });
+  assert.equal(dec2.status, 'red');
+  assert.equal(dec2.star, false);
+});
+
+test('computeWeightPace: calculates trend rate kg/wk and ETA weeks', () => {
+  assert.equal(Core.computeWeightPace({ '2026-12-01': 85 }, 75), null);
+  const pace = Core.computeWeightPace({
+    '2026-12-01': 85.0,
+    '2026-12-08': 84.5,
+    '2026-12-15': 83.8,
+    '2026-12-22': 83.0
+  }, 78.0);
+  assert.ok(pace !== null);
+  assert.ok(pace.ratePerWeek < -0.3 && pace.ratePerWeek > -1.5, `unexpected rate: ${pace.ratePerWeek}`);
+  assert.ok(pace.etaWeeks >= 1 && pace.etaWeeks <= 30, `unexpected eta: ${pace.etaWeeks}`);
+});
+
+test('computeRecipeMacros: computes raw total, cooked weight override and per-100g', () => {
+  const rm = Core.computeRecipeMacros([
+    { grams: 165, kcal100: 155, p100: 12.6, f100: 10.6, c100: 1.1 }, // 3 eggs
+    { grams: 50, kcal100: 52, p100: 2.9, f100: 2.5, c100: 4.7 },     // milk
+    { grams: 30, kcal100: 360, p100: 25, f100: 28, c100: 0 }         // cheese
+  ], 220); // water evaporated from 245g -> 220g
+  assert.equal(rm.rawGrams, 245);
+  assert.equal(rm.finalGrams, 220);
+  assert.equal(rm.total.kcal, 390);
+  assert.equal(rm.per100.kcal, Math.round(390 * 100 / 220));
+});
+
+test('sanitizeCustomFoods preserves recipe ingredients cleanly', () => {
+  const cleaned = Core.sanitizeCustomFoods([{
+    id: 'rcp_1', mode: 'dish', ru: 'Омлет', en: 'Omelet', kcal: 177, p: 13.5, f: 12.3, c: 1.9,
+    portions: [{ ru: '1 порция (~220г)', en: '1 serving (~220g)', g: 220 }],
+    ingredients: [
+      { id: 'egg_raw', ru: 'Яйцо', en: 'Egg', grams: 165 },
+      { id: 'bad', grams: -5 }
+    ]
+  }]);
+  assert.equal(cleaned[0].ingredients.length, 1);
+  assert.equal(cleaned[0].ingredients[0].grams, 165);
+});

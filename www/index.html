@@ -7,6 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>Check Save — Чек Сейв | by slavasayver</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="fonts/fonts.css" />
   <script src="database.js"></script>
   <script src="portions.js"></script>
@@ -612,6 +615,12 @@
   .meal-copy-btn { border: 1px solid var(--hairline); background: var(--surface); color: var(--muted); font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; flex-shrink: 0; font-family: inherit; }
   .meal-copy-btn:active { transform: scale(0.96); }
   .picker-unit-sub { font-size: 11.5px; color: var(--muted); opacity: 0.85; }
+  .pace-bar { margin-top: 10px; padding: 9px 12px; border-radius: 12px; background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+  .rcp-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
+  .rcp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--hairline); }
+  .rcp-search-box { max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .rcp-pick-btn { border: 1px solid var(--hairline); background: var(--card); color: var(--text); border-radius: 10px; padding: 7px 10px; text-align: left; font-size: 12.5px; cursor: pointer; font-family: inherit; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .rcp-pick-btn:active { transform: scale(0.98); }
   </style>
   <script type="application/ld+json">
 {
@@ -660,7 +669,7 @@
       "@id": "https://slavasayver.github.io/check-save/#app",
       "name": "Check Save",
       "alternateName": "Чек Сейв",
-      "softwareVersion": "1.0.5",
+      "softwareVersion": "1.1.0",
       "operatingSystem": "Android, Web",
       "applicationCategory": "HealthApplication",
       "url": "https://slavasayver.github.io/check-save/",
@@ -820,6 +829,20 @@
       customUnitPh: 'Напр. 60 для батончика',
       copyYesterday: 'Как вчера',
       copiedMealToast: 'Скопировано из вчера',
+      mealSlotLabel: 'Приём пищи',
+      paceLabel: 'Темп (по тренду)',
+      wkUnit: 'кг/нед',
+      etaPrefix: 'до цели ≈',
+      etaWeeks: 'нед.',
+      backupQuickBtn: 'Экспорт JSON',
+      customModeRecipe: 'Рецепт',
+      rcpAddIng: 'Добавить ингредиент',
+      rcpSearchPh: 'Найти ингредиент (напр. яйцо, молоко)...',
+      rcpCookedWeight: 'Итоговый вес (г)',
+      rcpServings: 'Порций в рецепте',
+      rcpNeedTwo: 'Добавь минимум 2 ингредиента',
+      rcpTotalLabel: 'Итого рецепт',
+      rcpHistTargetNote: 'Цель дня',
       timeLabel: 'Время',
       portionsLabel: 'Размер порции:',
       reset0: 'Сброс',
@@ -954,7 +977,7 @@
       showMore: 'Показать ещё...',
       foundCount: 'Найдено',
       noMatches: 'Ничего не найдено. Нажмите «+ Свое»!',
-      aboutDev: 'Check Save v1.0.5 · Разработчик: slavasayver',
+      aboutDev: 'Check Save v1.1.0 · Разработчик: slavasayver',
       aboutDesc: '100% автономный трекер питания и белка без рекламы, серверов и подписок.',
       aboutDisclaimer: 'Носит информационный характер и не заменяет консультацию врача.',
       infoGotIt: 'Понятно',
@@ -1024,6 +1047,20 @@
       customUnitPh: 'e.g. 60 for a bar',
       copyYesterday: 'Copy yesterday',
       copiedMealToast: 'Copied from yesterday',
+      mealSlotLabel: 'Meal',
+      paceLabel: 'Pace (trend)',
+      wkUnit: 'kg/wk',
+      etaPrefix: 'ETA to goal ≈',
+      etaWeeks: 'wk',
+      backupQuickBtn: 'Export JSON',
+      customModeRecipe: 'Recipe',
+      rcpAddIng: 'Add ingredient',
+      rcpSearchPh: 'Find ingredient (e.g. egg, milk)...',
+      rcpCookedWeight: 'Final cooked weight (g)',
+      rcpServings: 'Servings in recipe',
+      rcpNeedTwo: 'Add at least 2 ingredients',
+      rcpTotalLabel: 'Recipe total',
+      rcpHistTargetNote: 'Day target',
       timeLabel: 'Time',
       portionsLabel: 'Portion size:',
       reset0: 'Reset',
@@ -1158,7 +1195,7 @@
       showMore: 'Show more...',
       foundCount: 'Found',
       noMatches: 'No matches. Try "+ Custom"!',
-      aboutDev: 'Check Save v1.0.5 · Built by slavasayver',
+      aboutDev: 'Check Save v1.1.0 · Built by slavasayver',
       aboutDesc: '100% offline calorie & protein tracker with zero ads, servers, or subscriptions.',
       aboutDisclaimer: 'For informational purposes only; not medical advice.',
       infoGotIt: 'Got it',
@@ -1181,7 +1218,8 @@
     MAX_BACKUP_BYTES, MAX_FOOD_GRAMS, pad2, todayISO, parseNum, finiteOr, clamp,
     round1, fmtInt, esc, safeImageUrl, isValidWeight, sanitizeWeights, sanitizeDays,
     sanitizePhotos, sanitizeCustomFoods,
-    matchesFoodQuery, scoreFoodMatch, formatCountNum, formatUnitLabel, formatApproxUnits
+    matchesFoodQuery, scoreFoodMatch, formatCountNum, formatUnitLabel, formatApproxUnits,
+    computeWeightPace, computeRecipeMacros
   } = Core;
   const nowTimeStr = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1520,6 +1558,13 @@
   function ensureDay(dateStr) {
     if (!state.days[dateStr]) state.days[dateStr] = { mealTimes: { breakfast: '08:30', lunch: '13:30', snacks: '16:30', dinner: '19:30' }, items: [] };
     return state.days[dateStr];
+  }
+  function stampDayTargets(day, force = false) {
+    if (!day) return;
+    if (!day.targets || force) {
+      const tg = calcTargets();
+      day.targets = { targetKcal: tg.targetKcal, proteinG: tg.proteinG };
+    }
   }
   function calcEntryMacros(item) { return Core.calcEntryMacros(item); }
   function sumDayMacros(dateStr) { return Core.sumDayMacros(state.days, dateStr); }
@@ -2066,6 +2111,13 @@
           </div>
           <div class="form-row" style="margin:0;"><label>${esc(t.timeLabel)}</label><input type="time" class="input" id="fd-time" value="${esc(timeVal)}" /></div>
         </div>
+        ${existingEntry ? `
+          <div class="form-row" style="margin-bottom:14px;">
+            <label>${esc(t.mealSlotLabel)}</label>
+            <select class="select" id="fd-meal">
+              ${['breakfast', 'lunch', 'snacks', 'dinner'].map(mk => `<option value="${mk}" ${existingEntry.meal === mk ? 'selected' : ''}>${esc(t.meals[mk])}</option>`).join('')}
+            </select>
+          </div>` : ''}
         <div class="sub-card" id="fd-preview" style="margin-bottom:16px;"></div>
         <div style="display:flex;gap:10px;">
           ${existingEntry ? `<button class="btn btn-danger" id="fd-del">${esc(t.delete)}</button>` : ''}
@@ -2224,10 +2276,14 @@
       const g = Math.max(1, Math.round(rawG)), tm = timeEl.value || nowTimeStr(), day = ensureDay(dateStr);
       const selPortionLabel = isRu ? selPortionRu : selPortionEn;
       if (existingEntry) {
+        const mealSel = document.getElementById('fd-meal');
+        const nextMeal = (mealSel && ['breakfast', 'lunch', 'snacks', 'dinner'].includes(mealSel.value)) ? mealSel.value : existingEntry.meal;
+        existingEntry.meal = nextMeal;
         existingEntry.grams = g; existingEntry.time = tm;
         existingEntry.portionLabel = selPortionLabel;
         existingEntry.portionRu = selPortionRu; existingEntry.portionEn = selPortionEn;
       } else {
+        stampDayTargets(day);
         day.mealTimes[mealKey] = tm;
         day.items.push({ uid: uid(), foodId: food.id, meal: mealKey, grams: g, time: tm, portionLabel: selPortionLabel, portionRu: selPortionRu, portionEn: selPortionEn, ru: food.ru, en: food.en, kcal100: food.kcal, p100: food.p, f100: food.f, c100: food.c });
         pushRecent(food.id);
@@ -2239,32 +2295,63 @@
 
   function openCustomFoodModal(onCreated) {
     const t = T(), isRu = state.lang === 'ru';
-    let cMode = 'exact';
-    const draft = { ru: '', en: '', pname: isRu ? '1 порция' : '1 serving', pgrams: '250', unitG: '', kcal: '180', p: '14', f: '6', c: '16' };
+    let cMode = 'exact'; // 'exact' | 'dish' | 'recipe'
+    const draft = {
+      ru: '', en: '', pname: isRu ? '1 порция' : '1 serving', pgrams: '250', unitG: '',
+      kcal: '180', p: '14', f: '6', c: '16',
+      rcpQuery: '', rcpCookedG: '', rcpServings: '1', rcpItems: []
+    };
     const saveDraft = () => {
-      const elRu = document.getElementById('cf-ru'), elEn = document.getElementById('cf-en');
-      if (elRu) draft.ru = elRu.value;
-      if (elEn) draft.en = elEn.value;
-      const elPn = document.getElementById('cf-pname'), elPg = document.getElementById('cf-pgrams'), elUg = document.getElementById('cf-unit-g');
-      if (elPn) draft.pname = elPn.value;
-      if (elPg) draft.pgrams = elPg.value;
-      if (elUg) draft.unitG = elUg.value;
-      draft.kcal = document.getElementById('cf-kcal').value;
-      draft.p = document.getElementById('cf-p').value;
-      draft.f = document.getElementById('cf-f').value;
-      draft.c = document.getElementById('cf-c').value;
+      const getVal = id => { const el = document.getElementById(id); return el ? el.value : null; };
+      const ru = getVal('cf-ru'); if (ru !== null) draft.ru = ru;
+      const en = getVal('cf-en'); if (en !== null) draft.en = en;
+      const pn = getVal('cf-pname'); if (pn !== null) draft.pname = pn;
+      const pg = getVal('cf-pgrams'); if (pg !== null) draft.pgrams = pg;
+      const ug = getVal('cf-unit-g'); if (ug !== null) draft.unitG = ug;
+      const kc = getVal('cf-kcal'); if (kc !== null) draft.kcal = kc;
+      const pv = getVal('cf-p'); if (pv !== null) draft.p = pv;
+      const fv = getVal('cf-f'); if (fv !== null) draft.f = fv;
+      const cv = getVal('cf-c'); if (cv !== null) draft.c = cv;
+      const rc = getVal('rcp-cooked'); if (rc !== null) draft.rcpCookedG = rc;
+      const rs = getVal('rcp-servings'); if (rs !== null) draft.rcpServings = rs;
     };
     const renderCustom = () => {
-      const fieldRu = `<div class="form-row"><label>${esc(t.nameRu)}</label><input class="input" id="cf-ru" value="${esc(draft.ru)}" placeholder="${isRu ? 'Напр. Творожная запеканка' : 'Optional (Cyrillic)'}" /></div>`;
-      const fieldEn = `<div class="form-row"><label>${esc(t.nameEn)}</label><input class="input" id="cf-en" value="${esc(draft.en)}" placeholder="${isRu ? 'Напр. Curd bake (опц.)' : 'e.g. Curd bake'}" /></div>`;
-      openModal(`
-        <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.customTitle)}</div><button class="btn btn-icon" id="cf-x">×</button></div>
-        <div class="modal-body">
-          <div class="grid-2" style="margin-bottom:12px;">
-            <button class="chip ${cMode==='exact'?'active':''}" id="cf-m-exact" style="justify-content:center;">${esc(t.customModeExact)}</button>
-            <button class="chip ${cMode==='dish'?'active':''}" id="cf-m-dish" style="justify-content:center;">${esc(t.customModeDish)}</button>
+      const fieldRu = `<div class="form-row"><label>${esc(t.nameRu)}</label><input class="input" id="cf-ru" value="${esc(draft.ru)}" placeholder="${isRu ? 'Напр. Омлет с сыром' : 'Optional (Cyrillic)'}" /></div>`;
+      const fieldEn = `<div class="form-row"><label>${esc(t.nameEn)}</label><input class="input" id="cf-en" value="${esc(draft.en)}" placeholder="${isRu ? 'Напр. Cheese omelet (опц.)' : 'e.g. Cheese omelet'}" /></div>`;
+      let bodyFields = '';
+      if (cMode === 'recipe') {
+        const rm = computeRecipeMacros(draft.rcpItems, draft.rcpCookedG);
+        const srv = Math.max(1, Math.round(clamp(finiteOr(draft.rcpServings, 1), 1, 20)));
+        const oneSrvG = rm.finalGrams > 0 ? Math.max(10, Math.round(rm.finalGrams / srv)) : 0;
+        bodyFields = `
+          <div class="form-row" style="margin-bottom:8px;">
+            <label>${esc(t.rcpAddIng)}</label>
+            <input type="search" class="input" id="rcp-search" value="${esc(draft.rcpQuery)}" placeholder="${esc(t.rcpSearchPh)}" />
+            <div class="rcp-search-box" id="rcp-results"></div>
           </div>
-          ${isRu ? fieldRu + fieldEn : fieldEn + fieldRu}
+          <div class="rcp-list" id="rcp-list">
+            ${draft.rcpItems.map((it, idx) => `
+              <div class="rcp-row">
+                <div style="min-width:0;flex:1;">
+                  <div class="semibold small" style="word-break:break-word;">${esc(isRu ? it.ru : it.en)}</div>
+                  <div class="small muted">${Math.round(it.kcal100 * it.grams / 100)} ${t.kcal} · ${t.pShort} ${round1(it.p100 * it.grams / 100)}${t.g}</div>
+                </div>
+                <input type="number" min="1" max="5000" step="1" class="input" style="width:74px;padding:6px 8px;text-align:center;" data-rcp-g="${idx}" value="${it.grams}" />
+                <span class="small muted">${t.g}</span>
+                <button type="button" class="food-del-btn" data-rcp-del="${idx}">×</button>
+              </div>`).join('')}
+          </div>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div class="form-row" style="margin:0;"><label>${esc(t.rcpCookedWeight)}</label><input type="number" min="10" step="5" class="input" id="rcp-cooked" value="${esc(draft.rcpCookedG)}" placeholder="${rm.rawGrams || 250}" /></div>
+            <div class="form-row" style="margin:0;"><label>${esc(t.rcpServings)}</label><input type="number" min="1" max="20" step="1" class="input" id="rcp-servings" value="${esc(draft.rcpServings)}" /></div>
+          </div>
+          <div class="sub-card small" id="rcp-summary" style="margin-bottom:12px;">
+            <div class="row-between"><span>${esc(t.rcpTotalLabel)} (${rm.finalGrams} ${t.g}):</span><b>${rm.total.kcal} ${t.kcal} · ${t.pShort} ${rm.total.p}${t.g}</b></div>
+            <div class="row-between muted" style="margin-top:4px;"><span>100 ${t.g}:</span><span>${rm.per100.kcal} ${t.kcal} · ${t.pShort}:${rm.per100.p} ${t.fShort}:${rm.per100.f} ${t.cShort}:${rm.per100.c}</span></div>
+            ${oneSrvG > 0 ? `<div class="muted" style="margin-top:4px;">1 ${isRu ? 'порция' : 'serving'} ≈ ${oneSrvG} ${t.g} (${Math.round(rm.total.kcal / srv)} ${t.kcal})</div>` : ''}
+          </div>`;
+      } else {
+        bodyFields = `
           ${cMode === 'dish'
             ? `<div class="grid-2"><div class="form-row"><label>${esc(t.portionName)}</label><input class="input" id="cf-pname" value="${esc(draft.pname)}" /></div><div class="form-row"><label>${esc(t.portionGrams)}</label><input type="number" class="input" id="cf-pgrams" value="${esc(draft.pgrams)}" /></div></div>`
             : `<div class="form-row"><label>${esc(t.customUnitLabel)}</label><input type="number" step="0.5" min="1" class="input" id="cf-unit-g" value="${esc(draft.unitG)}" placeholder="${esc(t.customUnitPh)}" /></div>`}
@@ -2274,37 +2361,118 @@
             <div class="form-row"><label>${esc(t.proteinPriority)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-p" value="${esc(draft.p)}" /></div>
             <div class="form-row"><label>${esc(t.fats)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-f" value="${esc(draft.f)}" /></div>
             <div class="form-row"><label>${esc(t.carbs)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-c" value="${esc(draft.c)}" /></div>
+          </div>`;
+      }
+      openModal(`
+        <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.customTitle)}</div><button class="btn btn-icon" id="cf-x">×</button></div>
+        <div class="modal-body">
+          <div class="grid-3" style="margin-bottom:12px;">
+            <button type="button" class="chip ${cMode==='exact'?'active':''}" id="cf-m-exact" style="justify-content:center;">${esc(t.customModeExact)}</button>
+            <button type="button" class="chip ${cMode==='dish'?'active':''}" id="cf-m-dish" style="justify-content:center;">${esc(t.customModeDish)}</button>
+            <button type="button" class="chip ${cMode==='recipe'?'active':''}" id="cf-m-recipe" style="justify-content:center;">${esc(t.customModeRecipe)}</button>
           </div>
+          ${isRu ? fieldRu + fieldEn : fieldEn + fieldRu}
+          ${bodyFields}
           <button class="btn btn-ink" id="cf-save" style="width:100%;margin-top:6px;">${esc(t.saveFull)}</button>
         </div>`, false);
+
       document.getElementById('cf-x').onclick = closeModal;
       document.getElementById('cf-m-exact').onclick = () => { saveDraft(); cMode = 'exact'; renderCustom(); };
       document.getElementById('cf-m-dish').onclick = () => { saveDraft(); cMode = 'dish'; renderCustom(); };
-      document.getElementById('cf-save').onclick = () => {
-        const ru = document.getElementById('cf-ru').value.trim(), en = document.getElementById('cf-en').value.trim();
-        const kcal = clamp(finiteOr(document.getElementById('cf-kcal').value, 0), 0, 10000);
-        const p = clamp(finiteOr(document.getElementById('cf-p').value, 0), 0, 1000);
-        const f = clamp(finiteOr(document.getElementById('cf-f').value, 0), 0, 1000);
-        const c = clamp(finiteOr(document.getElementById('cf-c').value, 0), 0, 1000);
-        let entry = {
-          id: 'custom_' + uid(), cat: cMode === 'dish' ? 'main' : 'extras', mode: cMode,
-          ru: ru || en || (state.lang==='ru'?'Свой продукт':'Custom food'), en: en || ru || 'Custom food',
-          kcal: Math.round(Math.min(1000, kcal)), p: round1(p), f: round1(f), c: round1(c)
+      document.getElementById('cf-m-recipe').onclick = () => { saveDraft(); cMode = 'recipe'; renderCustom(); };
+
+      if (cMode === 'recipe') {
+        const srch = document.getElementById('rcp-search');
+        const resBox = document.getElementById('rcp-results');
+        const drawResults = () => {
+          const q = draft.rcpQuery.trim();
+          if (!q) { resBox.innerHTML = ''; return; }
+          const hits = getAllFoods()
+            .filter(f => matchesFoodQuery(f, q))
+            .sort((a, b) => scoreFoodMatch(b, q, state.lang, false, -1) - scoreFoodMatch(a, q, state.lang, false, -1))
+            .slice(0, 8);
+          resBox.innerHTML = hits.map(f => {
+            const defU = (f.mode === 'exact' && Array.isArray(f.units) && f.units.length) ? f.units[0] : null;
+            const defG = defU ? Math.max(1, Math.round(defU.g)) : 100;
+            const hint = defU ? `1 ${isRu ? defU.shortRu : defU.shortEn} ≈ ${defG}${t.g}` : `100${t.g}`;
+            return `<button type="button" class="rcp-pick-btn" data-add-ing="${esc(f.id)}" data-add-g="${defG}"><span>${esc(foodName(f))}</span><span class="small muted">+ ${hint}</span></button>`;
+          }).join('');
+          resBox.querySelectorAll('[data-add-ing]').forEach(btn => {
+            btn.onclick = () => {
+              saveDraft();
+              const f = getAllFoods().find(x => x.id === btn.getAttribute('data-add-ing'));
+              if (!f) return;
+              draft.rcpItems.push({
+                id: f.id, ru: f.ru, en: f.en,
+                grams: Number(btn.getAttribute('data-add-g')) || 100,
+                kcal100: f.kcal, p100: f.p, f100: f.f, c100: f.c
+              });
+              draft.rcpQuery = '';
+              renderCustom();
+            };
+          });
         };
-        if (cMode === 'dish') {
-          const pg = Math.round(clamp(finiteOr(document.getElementById('cf-pgrams').value, 250), 10, MAX_FOOD_GRAMS));
-          const pLbl = document.getElementById('cf-pname').value.trim() || `${pg}${t.g}`;
-          const mult = 100 / pg;
-          entry.kcal = Math.round(Math.min(1000, kcal * mult));
-          entry.p = round1(Math.min(1000, p * mult));
-          entry.f = round1(Math.min(1000, f * mult));
-          entry.c = round1(Math.min(1000, c * mult));
-          entry.portions = [{ ru: `${pLbl} (~${pg}г)`, en: `${pLbl} (~${pg}g)`, g: pg }];
+        srch.oninput = () => { draft.rcpQuery = srch.value; drawResults(); };
+        drawResults();
+        document.querySelectorAll('[data-rcp-del]').forEach(btn => {
+          btn.onclick = () => { saveDraft(); draft.rcpItems.splice(Number(btn.getAttribute('data-rcp-del')), 1); renderCustom(); };
+        });
+        document.querySelectorAll('[data-rcp-g]').forEach(inp => {
+          inp.oninput = () => {
+            const idx = Number(inp.getAttribute('data-rcp-g'));
+            if (draft.rcpItems[idx]) draft.rcpItems[idx].grams = Math.max(1, Math.round(finiteOr(inp.value, 1)));
+          };
+          inp.onchange = () => { saveDraft(); renderCustom(); };
+        });
+        const ckEl = document.getElementById('rcp-cooked'), svEl = document.getElementById('rcp-servings');
+        if (ckEl) ckEl.onchange = () => { saveDraft(); renderCustom(); };
+        if (svEl) svEl.onchange = () => { saveDraft(); renderCustom(); };
+      }
+
+      document.getElementById('cf-save').onclick = () => {
+        saveDraft();
+        const ru = draft.ru.trim(), en = draft.en.trim();
+        let entry = null;
+        if (cMode === 'recipe') {
+          if (draft.rcpItems.length < 2) { showToast(t.rcpNeedTwo); return; }
+          const rm = computeRecipeMacros(draft.rcpItems, draft.rcpCookedG);
+          if (!(rm.finalGrams >= 10)) { showToast(t.gramsErr); return; }
+          const srv = Math.max(1, Math.round(clamp(finiteOr(draft.rcpServings, 1), 1, 20)));
+          const oneSrvG = Math.max(10, Math.round(rm.finalGrams / srv));
+          const portions = [{ ru: `1 порция (~${oneSrvG}г)`, en: `1 serving (~${oneSrvG}g)`, g: oneSrvG }];
+          if (srv > 1) portions.push({ ru: `Весь рецепт (~${rm.finalGrams}г)`, en: `Whole recipe (~${rm.finalGrams}g)`, g: rm.finalGrams });
+          entry = {
+            id: 'custom_' + uid(), cat: 'main', mode: 'dish',
+            ru: ru || en || (isRu ? 'Мой рецепт' : 'My recipe'),
+            en: en || ru || 'My recipe',
+            kcal: rm.per100.kcal, p: rm.per100.p, f: rm.per100.f, c: rm.per100.c,
+            portions,
+            ingredients: draft.rcpItems.map(x => ({ id: x.id, ru: x.ru, en: x.en, grams: x.grams }))
+          };
         } else {
-          const uEl = document.getElementById('cf-unit-g');
-          const ug = uEl ? parseNum(uEl.value) : NaN;
-          if (Number.isFinite(ug) && ug >= 1 && ug <= MAX_FOOD_GRAMS) {
-            entry.units = [{ ru: '1 шт', en: '1 pc', shortRu: 'шт', shortEn: 'pc', g: round1(ug), step: 1, quick: [1, 2, 3, 4, 5] }];
+          const kcal = clamp(finiteOr(draft.kcal, 0), 0, 10000);
+          const p = clamp(finiteOr(draft.p, 0), 0, 1000);
+          const f = clamp(finiteOr(draft.f, 0), 0, 1000);
+          const c = clamp(finiteOr(draft.c, 0), 0, 1000);
+          entry = {
+            id: 'custom_' + uid(), cat: cMode === 'dish' ? 'main' : 'extras', mode: cMode,
+            ru: ru || en || (isRu ? 'Свой продукт' : 'Custom food'), en: en || ru || 'Custom food',
+            kcal: Math.round(Math.min(1000, kcal)), p: round1(p), f: round1(f), c: round1(c)
+          };
+          if (cMode === 'dish') {
+            const pg = Math.round(clamp(finiteOr(draft.pgrams, 250), 10, MAX_FOOD_GRAMS));
+            const pLbl = draft.pname.trim() || `${pg}${t.g}`;
+            const mult = 100 / pg;
+            entry.kcal = Math.round(Math.min(1000, kcal * mult));
+            entry.p = round1(Math.min(1000, p * mult));
+            entry.f = round1(Math.min(1000, f * mult));
+            entry.c = round1(Math.min(1000, c * mult));
+            entry.portions = [{ ru: `${pLbl} (~${pg}г)`, en: `${pLbl} (~${pg}g)`, g: pg }];
+          } else {
+            const ug = parseNum(draft.unitG);
+            if (Number.isFinite(ug) && ug >= 1 && ug <= MAX_FOOD_GRAMS) {
+              entry.units = [{ ru: '1 шт', en: '1 pc', shortRu: 'шт', shortEn: 'pc', g: round1(ug), step: 1, quick: [1, 2, 3, 4, 5] }];
+            }
           }
         }
         entry = sanitizeCustomFoods([entry])[0] || entry;
@@ -2375,6 +2543,7 @@
         const yItems = getDayData(prevDayISO(dateStr)).items.filter(x => x.meal === mk);
         if (!yItems.length) return;
         const day = ensureDay(dateStr);
+        stampDayTargets(day);
         const addedUids = [];
         yItems.forEach(it => {
           const nu = uid();
@@ -2575,8 +2744,8 @@
             <button class="btn btn-ink" id="dc-w-save">${esc(t.saveFull)}</button>
           </div>
           <div class="row-between small muted" style="margin-top:10px;">
-            <span>${esc(t.calories)}: <b style="color:var(--text);">${fmtInt(st.sum.kcal)}</b> / ${fmtInt(targets.targetKcal)}</span>
-            <span>${t.pShort}: <b style="color:var(--protein);">${st.sum.p}</b>/${targets.proteinG} · ${t.fShort}:${st.sum.f} ${t.cShort}:${st.sum.c}</span>
+            <span>${esc(t.calories)}: <b style="color:var(--text);">${fmtInt(st.sum.kcal)}</b> / ${fmtInt(st.targets.targetKcal)}</span>
+            <span>${t.pShort}: <b style="color:var(--protein);">${st.sum.p}</b>/${st.targets.proteinG} · ${t.fShort}:${st.sum.f} ${t.cShort}:${st.sum.c}</span>
           </div>
         </div>
         <div id="dc-meals">${['breakfast', 'lunch', 'snacks', 'dinner'].map(m => renderMealBlock(dateStr, m, dayData)).join('')}</div>
@@ -2816,6 +2985,7 @@
     const lost = round1(startW - curW), remain = round1(Math.max(0, curW - targetW)), fStats = calc7DayFoodStats();
     const series = getWeightSeries(state.chartScale);
     const periodDelta = series.length >= 2 ? round1(series[series.length - 1].w - series[0].w) : null;
+    const pace = Core.computeWeightPace(state.weights, targetW);
     const daysSinceBackup = Math.floor((Date.now() - (state.lastManualBackupAt || Date.now())) / 86400000);
     const loggedCount = Object.keys(state.days).filter(k => (state.days[k].items || []).length > 0).length;
     const showBackupReminder = daysSinceBackup >= 14 && loggedCount >= 3;
@@ -2860,6 +3030,11 @@
           <div class="stat-box"><div class="small muted">${esc(t.statAvgKcal)}</div><div class="bold" style="font-size:17px;margin-top:2px;">${fmtInt(fStats.avgKcal)}</div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statAvgProt)}</div><div class="bold" style="font-size:17px;color:var(--protein);margin-top:2px;">${fStats.avgProt} ${t.g}</div></div>
         </div>
+        ${pace ? `
+          <div class="pace-bar">
+            <span class="muted">${esc(t.paceLabel)}: <b style="color:${pace.ratePerWeek <= 0 ? 'var(--green)' : 'var(--red)'};">${pace.ratePerWeek > 0 ? '+' : ''}${pace.ratePerWeek} ${esc(t.wkUnit)}</b></span>
+            ${pace.etaWeeks != null ? `<span class="semibold" style="color:var(--text);">${esc(t.etaPrefix)} ${pace.etaWeeks} ${esc(t.etaWeeks === 1 && state.lang === 'en' ? 'wk' : t.etaWeeks)}</span>` : ''}
+          </div>` : ''}
       </div>
 
       <div class="card">
@@ -2953,7 +3128,7 @@
           <div class="bold" style="font-size:16px;">${esc(t.backupTitle)}</div>
         </div>
         <div class="small muted" style="margin-bottom:12px;">${esc(t.backupProtected)}</div>
-        ${showBackupReminder ? `<div class="sub-card small" style="margin-bottom:10px;background:var(--gold-soft);color:var(--gold);font-weight:600;">${esc(t.backupRemindText)}</div>` : ''}
+        ${showBackupReminder ? `<div class="sub-card small" style="margin-bottom:10px;background:var(--gold-soft);color:var(--gold);font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>${esc(t.backupRemindText)}</span><button type="button" class="btn btn-sm btn-ink" id="btn-backup-quick" style="flex-shrink:0;">${esc(t.backupQuickBtn)}</button></div>` : ''}
         <div style="display:flex;flex-direction:column;gap:8px;">
           <button class="btn btn-ink" id="btn-export">${esc(t.exportBtn)}</button>
           <button class="btn" id="btn-import">${esc(t.importBtn)}</button>
@@ -3028,10 +3203,15 @@
       if (under18) prof.deficitPct = 0;
       prof.proteinPerKg = parseNum(prRange.value) || 1.8;
       prof.useTargetForProtein = document.getElementById('set-ptarget').checked;
+      const todayKey = todayISO();
+      if (state.days[todayKey] && Array.isArray(state.days[todayKey].items) && state.days[todayKey].items.length > 0) {
+        stampDayTargets(state.days[todayKey], true);
+      }
       saveState(false, true); renderAll();
       if (under18) showToast(T().ageMinErr, null, 3800);
     };
     document.getElementById('btn-export').onclick = exportBackup;
+    const quickExp = document.getElementById('btn-backup-quick'); if (quickExp) quickExp.onclick = exportBackup;
     document.getElementById('btn-import').onclick = () => { const inp = document.getElementById('backup-file-input'); inp.value = ''; inp.click(); };
     document.getElementById('btn-reset').onclick = () => {
       confirmModal(t.resetConfirm, async () => {
@@ -3360,6 +3540,10 @@
     if (!state.onboarded) {
       if (recovered) openRecoveryModal(recovered);
       else showOnboarding();
+    }
+    const isNativeCap = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    if (!isNativeCap && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
     }
   })();
 })();

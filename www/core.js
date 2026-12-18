@@ -126,7 +126,7 @@
       }
       const mt = (d.mealTimes && typeof d.mealTimes === 'object' && !Array.isArray(d.mealTimes)) ? d.mealTimes : {};
       const pickTime = (val, def) => (typeof val === 'string' && TIME_RE.test(val)) ? val : def;
-      out[k] = {
+      const dayObj = {
         mealTimes: {
           breakfast: pickTime(mt.breakfast, '08:30'),
           lunch: pickTime(mt.lunch, '13:30'),
@@ -135,6 +135,14 @@
         },
         items
       };
+      if (d.targets && typeof d.targets === 'object' && !Array.isArray(d.targets)) {
+        const tk = parseNum(d.targets.targetKcal);
+        const pg = parseNum(d.targets.proteinG);
+        if (Number.isFinite(tk) && tk >= 800 && tk <= 10000 && Number.isFinite(pg) && pg >= 20 && pg <= 600) {
+          dayObj.targets = { targetKcal: Math.round(tk), proteinG: Math.round(pg) };
+        }
+      }
+      out[k] = dayObj;
     }
     return out;
   }
@@ -179,6 +187,21 @@
           portions.push({ ru: pru, en: pen, g: Math.round(g) });
         }
         if (portions.length) entry.portions = portions;
+        if (Array.isArray(f.ingredients)) {
+          const ings = [];
+          for (const ing of f.ingredients.slice(0, 20)) {
+            if (!ing || typeof ing !== 'object') continue;
+            const g = parseNum(ing.grams);
+            if (!Number.isFinite(g) || g <= 0 || g > MAX_FOOD_GRAMS) continue;
+            ings.push({
+              id: cleanText(ing.id, 80, 'custom'),
+              ru: cleanText(ing.ru, 120, 'Ингредиент'),
+              en: cleanText(ing.en, 120, 'Ingredient'),
+              grams: Math.round(g)
+            });
+          }
+          if (ings.length) entry.ingredients = ings;
+        }
       }
       if (mode === 'exact' && Array.isArray(f.units)) {
         const units = [];
@@ -386,14 +409,21 @@
     return { kcal: Math.round(kcal), p: round1(p), f: round1(f), c: round1(c), count: d.items.length };
   }
 
-  function getDayStatus(days, dateStr, targets) {
+  function getDayStatus(days, dateStr, fallbackTargets) {
+    const day = days && days[dateStr];
+    const used = (day && day.targets && Number.isFinite(day.targets.targetKcal) && Number.isFinite(day.targets.proteinG))
+      ? day.targets
+      : {
+          targetKcal: Math.round(finiteOr(fallbackTargets && fallbackTargets.targetKcal, 2000)),
+          proteinG: Math.round(finiteOr(fallbackTargets && fallbackTargets.proteinG, 100))
+        };
     const sum = sumDayMacros(days, dateStr);
-    if (sum.count === 0) return { status: 'empty', sum, star: false };
-    const ratio = sum.kcal / Math.max(1, finiteOr(targets && targets.targetKcal, 2000));
+    if (sum.count === 0) return { status: 'empty', sum, star: false, targets: used };
+    const ratio = sum.kcal / Math.max(1, used.targetKcal);
     let status = 'green';
     if (ratio < 0.85) status = 'blue';
     else if (ratio > 1.05) status = 'red';
-    return { status, sum, star: Math.round(sum.p) >= Math.round(finiteOr(targets && targets.proteinG, 100)) };
+    return { status, sum, star: Math.round(sum.p) >= Math.round(used.proteinG), targets: used };
   }
 
   function computeWeightSeries(weights, scale) {
@@ -517,7 +547,68 @@
     return `${formatCountNum(cnt)} ${short}`;
   }
 
+
+  function computeWeightPace(weights, targetWeight) {
+    const series = computeWeightSeries(weights, '30');
+    if (series.length < 2) return null;
+    const first = series[0];
+    const last = series[series.length - 1];
+    const spanDays = (last.ts - first.ts) / 86400000;
+    if (!(spanDays >= 3)) return null;
+    const deltaTrend = last.avg7 - first.avg7;
+    const ratePerWeek = Math.round(((deltaTrend / spanDays) * 7) * 100) / 100;
+    const tw = parseNum(targetWeight);
+    let etaWeeks = null;
+    if (Number.isFinite(tw) && tw > 0) {
+      const remain = last.avg7 - tw;
+      if (remain > 0.2 && ratePerWeek < -0.05) {
+        etaWeeks = Math.max(1, Math.round(remain / Math.abs(ratePerWeek)));
+      } else if (remain < -0.2 && ratePerWeek > 0.05) {
+        etaWeeks = Math.max(1, Math.round(Math.abs(remain) / ratePerWeek));
+      }
+    }
+    return {
+      spanDays: Math.round(spanDays),
+      ratePerWeek,
+      etaWeeks: (etaWeeks != null && etaWeeks <= 260) ? etaWeeks : null,
+      latestTrend: last.avg7
+    };
+  }
+
+  function computeRecipeMacros(ingredients, cookedGramsOverride = null) {
+    let rawG = 0, totalKcal = 0, totalP = 0, totalF = 0, totalC = 0;
+    if (Array.isArray(ingredients)) {
+      for (const ing of ingredients) {
+        if (!ing) continue;
+        const g = Math.max(0, finiteOr(ing.grams, 0));
+        if (!(g > 0)) continue;
+        rawG += g;
+        const k = g / 100;
+        totalKcal += Math.max(0, finiteOr(ing.kcal100 != null ? ing.kcal100 : ing.kcal, 0)) * k;
+        totalP += Math.max(0, finiteOr(ing.p100 != null ? ing.p100 : ing.p, 0)) * k;
+        totalF += Math.max(0, finiteOr(ing.f100 != null ? ing.f100 : ing.f, 0)) * k;
+        totalC += Math.max(0, finiteOr(ing.c100 != null ? ing.c100 : ing.c, 0)) * k;
+      }
+    }
+    const ov = parseNum(cookedGramsOverride);
+    const finalG = (Number.isFinite(ov) && ov >= 10) ? Math.round(ov) : Math.round(rawG);
+    const mult = finalG > 0 ? (100 / finalG) : 0;
+    return {
+      rawGrams: Math.round(rawG),
+      finalGrams: finalG,
+      total: { kcal: Math.round(totalKcal), p: round1(totalP), f: round1(totalF), c: round1(totalC) },
+      per100: {
+        kcal: Math.round(Math.min(1000, totalKcal * mult)),
+        p: round1(Math.min(1000, totalP * mult)),
+        f: round1(Math.min(1000, totalF * mult)),
+        c: round1(Math.min(1000, totalC * mult))
+      }
+    };
+  }
+
   return {
+    computeWeightPace,
+    computeRecipeMacros,
     normalizeSearch,
     matchesFoodQuery,
     scoreFoodMatch,
