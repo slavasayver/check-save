@@ -82,4 +82,4 @@ cd android && ./gradlew assembleRelease   # на Windows: gradlew.bat assembleRe
 - **Сторонние компоненты:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-*Автор: **slavasayver** · Сейчас в разработке мой основной проект — **2D психологическая хоррор-драма**. Подписывайтесь на [YouTube](https://youtube.com/@slavasayver) и [Telegram](https://t.me/Sayvver), если любите честные инди-проекты!*
+*Автор: **slavasayver** · Сейчас в разработке мой основной проект — **2D психологическая хоррор-драма**. Подписывайтесь на [YouTube](https://youtube.com/@slavasayver) и [Telegram](https://t.me/slavasayver), если любите честные инди-проекты!*

@@ -82,4 +82,4 @@ cd android && ./gradlew assembleRelease   # Windows: gradlew.bat assembleRelease
 - **Third-Party Licenses:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-*Built by **slavasayver** · Currently developing a commercial **2D psychological horror drama** game — follow on [YouTube](https://youtube.com/@slavasayver) & [Telegram](https://t.me/Sayvver) if you enjoy clean, honest indie projects!*
+*Built by **slavasayver** · Currently developing a commercial **2D psychological horror drama** game — follow on [YouTube](https://youtube.com/@slavasayver) & [Telegram](https://t.me/slavasayver) if you enjoy clean, honest indie projects!*
