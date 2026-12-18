@@ -59,6 +59,11 @@ jobs:
           npm ci
           npx cap sync android
 
+      - name: Run unit tests & static security checks
+        run: |
+          npm test
+          npm run check
+
       - name: Configure release signing (when Secrets are set)
         id: signing
         if: github.event_name != 'pull_request'
@@ -103,6 +108,11 @@ jobs:
         run: |
           mkdir -p dist
           (cd www && zip -r ../dist/check-save-web.zip .)
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
 
       - name: Generate SLSA Build Provenance Attestation
         if: github.event_name != 'pull_request'

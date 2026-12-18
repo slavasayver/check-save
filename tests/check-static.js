@@ -1,0 +1,85 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'www/index.html'), 'utf8');
+const errors = [];
+
+// 1. Forbidden / outdated branding & contact leftovers
+const checks = [
+  'www/index.html',
+  'README.md',
+  'README.ru.md',
+  'android/app/src/main/AndroidManifest.xml'
+];
+const forbiddenRe = /takedakmori|untaken330|\bUNTAKEN\b|Sayvver|SlavaSaver|Slava Saver/i;
+for (const rel of checks) {
+  const txt = fs.readFileSync(path.join(root, rel), 'utf8');
+  const m = txt.match(forbiddenRe);
+  if (m) errors.push(`${rel}: forbidden leftover "${m[0]}"`);
+}
+
+// 2. Ensure AndroidManifest does NOT request INTERNET
+const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+if (/<uses-permission[^>]+android\.permission\.INTERNET/.test(manifest)) {
+  errors.push('AndroidManifest.xml still declares android.permission.INTERNET');
+}
+
+// 3. Ensure raw dataUrl is never interpolated directly into <img src="...">
+if (/<img[^>]+src="\$\{(?:p|ph|pL|pR)\.dataUrl\}"/.test(html)) {
+  errors.push('www/index.html has unescaped raw dataUrl in <img src="...">');
+}
+
+// 4. Validate JSON-LD block
+const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+if (!ldMatch) {
+  errors.push('www/index.html missing JSON-LD block');
+} else {
+  try {
+    const ld = JSON.parse(ldMatch[1]);
+    const nodes = Array.isArray(ld['@graph']) ? ld['@graph'] : [ld];
+    const app = nodes.find(n => n && n['@type'] === 'SoftwareApplication');
+    if (!app) errors.push('JSON-LD should contain a SoftwareApplication node');
+    for (const n of nodes) {
+      if (n && typeof n.email === 'string' && n.email.startsWith('mailto:')) {
+        errors.push('JSON-LD email should not include mailto: prefix');
+      }
+    }
+  } catch (e) {
+    errors.push('Invalid JSON-LD: ' + e.message);
+  }
+}
+
+// 5. Ensure inline JS compiles cleanly
+const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+if (!scripts.length) {
+  errors.push('www/index.html missing inline <script>');
+} else {
+  scripts.forEach((s, idx) => {
+    try { new vm.Script(s[1], { filename: `www/index.html#script${idx + 1}` }); }
+    catch (e) { errors.push(`Inline script #${idx + 1} syntax error: ${e.message}`); }
+  });
+}
+
+// 6. Ensure viewport does not block zoom
+if (/maximum-scale=1\.0|user-scalable=no/i.test(html)) {
+  errors.push('Viewport meta tag still restricts pinch-to-zoom');
+}
+
+// 7. Ensure version consistency across package.json, build.gradle, index.html
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf8');
+const gMatch = gradle.match(/versionName\s+"([^"]+)"/);
+if (!gMatch || gMatch[1] !== pkg.version) {
+  errors.push(`Version mismatch: package.json=${pkg.version}, build.gradle=${gMatch ? gMatch[1] : 'missing'}`);
+}
+if (!html.includes(`"softwareVersion": "${pkg.version}"`)) {
+  errors.push(`Version mismatch: JSON-LD softwareVersion does not match package.json=${pkg.version}`);
+}
+
+if (errors.length) {
+  console.error('Static check FAILED:\n - ' + errors.join('\n - '));
+  process.exit(1);
+}
+console.log(`Static check PASSED (v${pkg.version}, JSON-LD OK, inline JS OK, 0 leftovers, offline manifest OK)`);

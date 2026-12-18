@@ -2,15 +2,14 @@
 <html lang="ru" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#F6F7FA" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>Check Save — Чек Сейв | by Slava Sayver</title>
-  <!-- REPLACE_WITH_LOCAL_FONTS_FOR_APK -->
+  <title>Check Save — Чек Сейв | by slavasayver</title>
   <link rel="stylesheet" href="fonts/fonts.css" />
-  <!-- /REPLACE_WITH_LOCAL_FONTS_FOR_APK -->
   <script src="database.js"></script>
+  <script src="core.js"></script>
   <style>
   :root {
     --bg: #F6F7FA;
@@ -610,8 +609,9 @@
       "@type": "Person",
       "@id": "https://slavasayver.github.io/#person",
       "name": "Кузьмин Вячеслав Сергеевич",
-      "alternateName": ["slavasayver", "славасейвер", "SlavaSayver", "Slava Sayver", "Слава Сейвер", "Slava Saver", "Вячеслав Кузьмин", "Slava Kuzmin"],
+      "alternateName": ["slavasayver", "славасейвер", "SlavaSayver", "Slava Sayver", "Слава Сейвер", "Вячеслав Кузьмин", "Slava Kuzmin"],
       "url": "https://slavasayver.github.io/",
+      "email": "slavasayver@gmail.com",
       "jobTitle": "Software & 2D Game Developer",
       "affiliation": [
         {
@@ -648,9 +648,15 @@
       "@id": "https://slavasayver.github.io/check-save/#app",
       "name": "Check Save",
       "alternateName": "Чек Сейв",
+      "softwareVersion": "1.0.4",
       "operatingSystem": "Android, Web",
       "applicationCategory": "HealthApplication",
       "url": "https://slavasayver.github.io/check-save/",
+      "codeRepository": "https://github.com/slavasayver/check-save",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "inLanguage": ["ru", "en"],
+      "description": "100% offline, free, open-source calorie, protein, and weight tracker with zero ads, zero servers, and local-only storage.",
       "author": { "@id": "https://slavasayver.github.io/#person" },
       "publisher": { "@id": "https://slavasayver.github.io/#person" },
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "RUB" }
@@ -667,7 +673,7 @@
     <div class="intro-text-group">
       <div class="intro-title" id="intro-title">Чек Сейв</div>
       <div class="intro-sub" id="intro-tagline">Посмотри · Сохрани</div>
-      <div class="intro-by">by Slava Sayver</div>
+      <div class="intro-by">by slavasayver</div>
     </div>
     <button class="btn btn-sm" id="intro-skip-btn"></button>
   </div>
@@ -930,7 +936,7 @@
       showMore: 'Показать ещё...',
       foundCount: 'Найдено',
       noMatches: 'Ничего не найдено. Нажмите «+ Свое»!',
-      aboutDev: 'Check Save v1.0.3 · Разработчик: Slava Sayver',
+      aboutDev: 'Check Save v1.0.4 · Разработчик: slavasayver',
       aboutDesc: '100% автономный трекер питания и белка без рекламы, серверов и подписок.',
       aboutDisclaimer: 'Носит информационный характер и не заменяет консультацию врача.',
       infoGotIt: 'Понятно',
@@ -1128,7 +1134,7 @@
       showMore: 'Show more...',
       foundCount: 'Found',
       noMatches: 'No matches. Try "+ Custom"!',
-      aboutDev: 'Check Save v1.0.3 · Built by Slava Sayver',
+      aboutDev: 'Check Save v1.0.4 · Built by slavasayver',
       aboutDesc: '100% offline calorie & protein tracker with zero ads, servers, or subscriptions.',
       aboutDisclaimer: 'For informational purposes only; not medical advice.',
       infoGotIt: 'Got it',
@@ -1144,14 +1150,15 @@
   const IDB_VER = 1;
   const AUTOSAVE_DOC_PATH = 'CheckSave/autosave.json';
 
-  // ==================== 3. HELPERS & STATE ====================
-  const pad2 = n => (n < 10 ? '0' : '') + n;
-  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+  // ==================== 3. HELPERS & STATE (powered by core.js) ====================
+  const Core = window.CheckSaveCore;
+  if (!Core) { console.error('CheckSaveCore (core.js) failed to load'); return; }
+  const {
+    MAX_BACKUP_BYTES, MAX_FOOD_GRAMS, pad2, todayISO, parseNum, finiteOr, clamp,
+    round1, fmtInt, esc, safeImageUrl, isValidWeight, sanitizeWeights, sanitizeDays,
+    sanitizePhotos, sanitizeCustomFoods
+  } = Core;
   const nowTimeStr = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-  const parseNum = v => Number(String(v == null ? '' : v).replace(',', '.'));
-  const round1 = n => Math.round(parseNum(n) * 10) / 10;
-  const fmtInt = n => Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   function detectDefaultLang() {
@@ -1185,7 +1192,7 @@
   function openDB() {
     if (dbPromise) return dbPromise;
     dbPromise = new Promise(resolve => {
-      if (!window.indexedDB) return resolve(null);
+      if (!window.indexedDB) { dbPromise = null; return resolve(null); }
       let settled = false;
       const done = db => {
         if (settled) {
@@ -1194,9 +1201,15 @@
         }
         settled = true;
         clearTimeout(timer);
+        if (!db) {
+          dbPromise = null; // allow retry after transient cold-start timeout
+        } else {
+          db.onclose = () => { dbPromise = null; };
+          db.onversionchange = () => { try { db.close(); } catch {} dbPromise = null; };
+        }
         resolve(db);
       };
-      const timer = setTimeout(() => done(null), 600);
+      const timer = setTimeout(() => done(null), 2500);
       try {
         const req = indexedDB.open(IDB_NAME, IDB_VER);
         req.onupgradeneeded = e => {
@@ -1228,51 +1241,8 @@
     return new Promise(res => { try { const tx = db.transaction(store, 'readwrite'); tx.objectStore(store).clear(); tx.oncomplete = () => res(); tx.onerror = () => res(); } catch { res(); } });
   }
 
-  function sanitizeWeights(rawW) {
-    const out = {};
-    if (!rawW || typeof rawW !== 'object') return out;
-    for (const [k, v] of Object.entries(rawW)) {
-      const num = parseNum(v);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof num === 'number' && !isNaN(num) && num >= 25 && num <= 350) {
-        out[k] = round1(num);
-      }
-    }
-    return out;
-  }
-
-  function sanitizeDays(rawD) {
-    const out = {};
-    if (!rawD || typeof rawD !== 'object') return out;
-    for (const [k, d] of Object.entries(rawD)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !d || typeof d !== 'object') continue;
-      const items = Array.isArray(d.items) ? d.items.filter(it => it && typeof it === 'object' && Number(it.grams) > 0) : [];
-      const mt = (d.mealTimes && typeof d.mealTimes === 'object') ? d.mealTimes : {};
-      out[k] = {
-        mealTimes: {
-          breakfast: mt.breakfast || '08:30',
-          lunch: mt.lunch || '13:30',
-          snacks: mt.snacks || '16:30',
-          dinner: mt.dinner || '19:30'
-        },
-        items
-      };
-    }
-    return out;
-  }
-
   function mergeState(loaded) {
-    const base = defaultState();
-    if (!loaded || typeof loaded !== 'object') return base;
-    return {
-      ...base, ...loaded,
-      profile: { ...base.profile, ...(loaded.profile || {}) },
-      weights: sanitizeWeights(loaded.weights),
-      days: sanitizeDays(loaded.days),
-      customFoods: Array.isArray(loaded.customFoods) ? loaded.customFoods : [],
-      favorites: Array.isArray(loaded.favorites) ? loaded.favorites : [],
-      recent: Array.isArray(loaded.recent) ? loaded.recent : [],
-      prompts: { ...base.prompts, ...(loaded.prompts || {}) }
-    };
+    return Core.mergeState(loaded, defaultState());
   }
 
   async function requestPersistentStorage() { try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch {} }
@@ -1331,7 +1301,7 @@
     clearTimeout(docBackupTimer);
     nativeWritePending = true;
     if (immediate) { writeNativeBackupNow(); return; }
-    docBackupTimer = setTimeout(writeNativeBackupNow, 650);
+    docBackupTimer = setTimeout(writeNativeBackupNow, 1200);
   }
 
   async function tryReadNativeRecovery() {
@@ -1364,7 +1334,9 @@
     else state = mergeState(idbData || lsData);
     const photoRows = await idbGetAll('photos');
     photos = {};
-    if (Array.isArray(photoRows)) photoRows.forEach(p => { if (p && p.id) photos[p.id] = p; });
+    const rawPhotos = {};
+    if (Array.isArray(photoRows)) photoRows.forEach(p => { if (p && p.id) rawPhotos[p.id] = p; });
+    photos = sanitizePhotos(rawPhotos);
   }
 
   let toastTimer = null, statusTimer = null;
@@ -1394,47 +1366,30 @@
     if (showToastMsg) showToast(T().savedToast);
   }
 
+  let lsWarnedOnce = false;
   function saveState(silentToast = false, immediateNative = false) {
     state._updatedAt = Date.now();
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch {}
-    idbPut('appState', { id: 'main', data: state, updatedAt: state._updatedAt });
+    let lsOk = true;
+    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch { lsOk = false; }
+    const idbOkPromise = idbPut('appState', { id: 'main', data: state, updatedAt: state._updatedAt });
     scheduleNativeDocBackup(immediateNative);
+    if (!lsOk) {
+      idbOkPromise.then(idbOk => {
+        if (!idbOk && !lsWarnedOnce) {
+          lsWarnedOnce = true;
+          showToast(state.lang === 'ru'
+            ? 'Не удалось сохранить данные (недостаточно памяти). Сделайте экспорт JSON.'
+            : 'Storage quota exceeded. Please export a JSON backup.', null, 4800);
+        }
+      });
+    }
     flashStatusSaved(!silentToast);
   }
 
   // ==================== 5. SCIENTIFIC NUTRITION MATH ====================
   function T() { return I18N[state.lang] || I18N.ru; }
 
-  function calcTargets(prof = state.profile) {
-    const w = Math.max(30, parseNum(prof.currentWeight) || 70);
-    const h = Math.max(120, parseNum(prof.height) || 170);
-    const rawAge = parseNum(prof.age);
-    const age = Math.min(120, Math.max(18, rawAge || 28));
-    const tw = Math.max(30, parseNum(prof.targetWeight) || w);
-    const bmi = round1(w / Math.pow(h / 100, 2));
-    const bmr = prof.sex === 'M' ? (10 * w + 6.25 * h - 5 * age + 5) : (10 * w + 6.25 * h - 5 * age - 161);
-    const tdee = bmr * (parseNum(prof.pal) || 1.55);
-    const rawDef = prof.deficitPct != null && prof.deficitPct !== '' ? parseNum(prof.deficitPct) : 20;
-    let defPct = isNaN(rawDef) ? 20 : Math.max(0, rawDef);
-    if (rawAge && rawAge < 18) defPct = 0;
-    let deficitKcal = tdee * (defPct / 100);
-    if (defPct >= 25) deficitKcal = Math.min(deficitKcal, 600);
-    const rawTarget = tdee - deficitKcal;
-    const minSafe = prof.sex === 'F' ? 1200 : 1500;
-    const floorClamped = rawTarget < minSafe;
-    const targetKcal = Math.round(Math.max(minSafe, rawTarget));
-    const belowBmrWarning = targetKcal < Math.round(bmr);
-    const pBase = prof.useTargetForProtein ? tw : w;
-    const pRate = Math.min(2.2, Math.max(1.6, parseNum(prof.proteinPerKg) || 1.8));
-    let proteinG = Math.round(pBase * pRate);
-    const minFatG = Math.round(Math.min(w, pBase) * 0.65);
-    const pctFatG = Math.round((targetKcal * 0.27) / 9);
-    let fatG = Math.max(minFatG, pctFatG);
-    if (proteinG * 4 + fatG * 9 > targetKcal - 80) fatG = Math.max(20, Math.floor((targetKcal - proteinG * 4 - 80) / 9));
-    if (proteinG * 4 + fatG * 9 > targetKcal) proteinG = Math.max(40, Math.floor((targetKcal - fatG * 9) / 4));
-    const carbG = Math.max(0, Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4));
-    return { bmi, bmr: Math.round(bmr), tdee: Math.round(tdee), targetKcal, proteinG, fatG, carbG, floorClamped, belowBmrWarning, deficitKcal: Math.round(deficitKcal), defPct, pBase };
-  }
+  function calcTargets(prof = state.profile) { return Core.calcTargets(prof); }
 
   // ==================== 6. CONTEXTUAL EXPLANATION SHEETS (i) ====================
   function openInfoModal(topic) {
@@ -1541,25 +1496,9 @@
     if (!state.days[dateStr]) state.days[dateStr] = { mealTimes: { breakfast: '08:30', lunch: '13:30', snacks: '16:30', dinner: '19:30' }, items: [] };
     return state.days[dateStr];
   }
-  function calcEntryMacros(item) {
-    const k = (Number(item.grams) || 0) / 100;
-    return { kcal: Math.round(item.kcal100 * k), p: round1(item.p100 * k), f: round1(item.f100 * k), c: round1(item.c100 * k) };
-  }
-  function sumDayMacros(dateStr) {
-    const d = state.days[dateStr];
-    if (!d || !d.items || !d.items.length) return { kcal: 0, p: 0, f: 0, c: 0, count: 0 };
-    let kcal = 0, p = 0, f = 0, c = 0;
-    for (const it of d.items) { const m = calcEntryMacros(it); kcal += m.kcal; p += m.p; f += m.f; c += m.c; }
-    return { kcal: Math.round(kcal), p: round1(p), f: round1(f), c: round1(c), count: d.items.length };
-  }
-  function getDayStatus(dateStr, targets = calcTargets()) {
-    const sum = sumDayMacros(dateStr);
-    if (sum.count === 0) return { status: 'empty', sum, star: false };
-    const ratio = sum.kcal / Math.max(1, targets.targetKcal);
-    let status = 'green';
-    if (ratio < 0.85) status = 'blue'; else if (ratio > 1.05) status = 'red';
-    return { status, sum, star: Math.round(sum.p) >= Math.round(targets.proteinG) };
-  }
+  function calcEntryMacros(item) { return Core.calcEntryMacros(item); }
+  function sumDayMacros(dateStr) { return Core.sumDayMacros(state.days, dateStr); }
+  function getDayStatus(dateStr, targets = calcTargets()) { return Core.getDayStatus(state.days, dateStr, targets); }
   function foodName(f) { return state.lang === 'ru' ? (f.ru || f.en) : (f.en || f.ru); }
   function pushRecent(id) { state.recent = [id, ...state.recent.filter(x => x !== id)].slice(0, 25); }
   function toggleFav(id) { state.favorites = state.favorites.includes(id) ? state.favorites.filter(x => x !== id) : [id, ...state.favorites]; saveState(true); }
@@ -1707,7 +1646,7 @@
         return `
           <div class="photo-slot" data-upload-stage="${key}">
             <div class="small semibold">${esc(label)}</div>
-            <div class="photo-thumb-box">${p ? `<img src="${p.dataUrl}" alt="${esc(label)}">` : `<div class="muted small">${ICONS.camera(20)}</div>`}</div>
+            <div class="photo-thumb-box">${(p && safeImageUrl(p.dataUrl)) ? `<img src="${esc(safeImageUrl(p.dataUrl))}" alt="${esc(label)}">` : `<div class="muted small">${ICONS.camera(20)}</div>`}</div>
             ${p ? `<div class="bold">${p.weight} ${esc(t.kg)}</div><div class="small muted">${esc(p.date)}</div>` : `<div class="small muted">${esc(t.addOrReplace)}</div>`}
           </div>`;
       };
@@ -1735,10 +1674,10 @@
               <option value="final" ${rightKey==='final'?'selected':''}>${esc(t.stageFinal)}</option>
             </select></div>
           </div>
-          ${(pL && pR) ? `
+          ${(pL && pR && safeImageUrl(pL.dataUrl) && safeImageUrl(pR.dataUrl)) ? `
             <div class="compare-stage" id="cmp-stage">
-              <img src="${pR.dataUrl}" alt="After" />
-              <div class="compare-overlay" id="cmp-overlay" style="clip-path:inset(0 ${100 - sliderPct}% 0 0);"><img src="${pL.dataUrl}" alt="Before" /></div>
+              <img src="${esc(safeImageUrl(pR.dataUrl))}" alt="After" />
+              <div class="compare-overlay" id="cmp-overlay" style="clip-path:inset(0 ${100 - sliderPct}% 0 0);"><img src="${esc(safeImageUrl(pL.dataUrl))}" alt="Before" /></div>
               <div class="compare-divider" id="cmp-divider" style="left:${sliderPct}%;"><div class="compare-knob">◀ ▶</div></div>
             </div>
             <div class="row-between small" style="max-width:380px;margin:8px auto 0;"><span>${pL.weight} ${esc(t.kg)} (${pL.date})</span><span>${pR.weight} ${esc(t.kg)} (${pR.date})</span></div>
@@ -1769,14 +1708,16 @@
         let dragging = false;
         const updatePos = cx => {
           const rect = stageEl.getBoundingClientRect();
-          const pct = Math.max(2, Math.min(98, ((cx - rect.left) / rect.width) * 100));
+          if (!rect.width) return;
+          const pct = clamp(((cx - rect.left) / rect.width) * 100, 2, 98);
           sliderPct = pct;
           document.getElementById('cmp-overlay').style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
           document.getElementById('cmp-divider').style.left = `${pct}%`;
         };
-        stageEl.onpointerdown = e => { dragging = true; stageEl.setPointerCapture(e.pointerId); updatePos(e.clientX); };
+        stageEl.onpointerdown = e => { dragging = true; try { stageEl.setPointerCapture(e.pointerId); } catch {} updatePos(e.clientX); };
         stageEl.onpointermove = e => { if (dragging) updatePos(e.clientX); };
         stageEl.onpointerup = () => { dragging = false; };
+        stageEl.onpointercancel = () => { dragging = false; };
       }
     };
     renderInside();
@@ -2040,7 +1981,7 @@
     if (delBtn && existingEntry) delBtn.onclick = () => { closeModal(); deleteFoodWithUndo(dateStr, existingEntry.uid, onDone); };
     document.getElementById('fd-save').onclick = () => {
       const rawG = parseNum(gramsEl.value);
-      if (isNaN(rawG) || rawG <= 0) { showToast(t.gramsErr); gramsEl.focus(); return; }
+      if (!Number.isFinite(rawG) || rawG <= 0 || rawG > MAX_FOOD_GRAMS) { showToast(t.gramsErr); gramsEl.focus(); return; }
       const g = Math.max(1, Math.round(rawG)), tm = timeEl.value || nowTimeStr(), day = ensureDay(dateStr);
       const selPortionLabel = state.lang === 'ru' ? selPortionRu : selPortionEn;
       if (existingEntry) {
@@ -2099,20 +2040,26 @@
       document.getElementById('cf-m-dish').onclick = () => { saveDraft(); cMode = 'dish'; renderCustom(); };
       document.getElementById('cf-save').onclick = () => {
         const ru = document.getElementById('cf-ru').value.trim(), en = document.getElementById('cf-en').value.trim();
-        let kcal = parseNum(document.getElementById('cf-kcal').value) || 0, p = parseNum(document.getElementById('cf-p').value) || 0;
-        let f = parseNum(document.getElementById('cf-f').value) || 0, c = parseNum(document.getElementById('cf-c').value) || 0;
-        const entry = {
+        const kcal = clamp(finiteOr(document.getElementById('cf-kcal').value, 0), 0, 10000);
+        const p = clamp(finiteOr(document.getElementById('cf-p').value, 0), 0, 1000);
+        const f = clamp(finiteOr(document.getElementById('cf-f').value, 0), 0, 1000);
+        const c = clamp(finiteOr(document.getElementById('cf-c').value, 0), 0, 1000);
+        let entry = {
           id: 'custom_' + uid(), cat: cMode === 'dish' ? 'main' : 'extras', mode: cMode,
           ru: ru || en || (state.lang==='ru'?'Свой продукт':'Custom food'), en: en || ru || 'Custom food',
-          kcal: Math.round(kcal), p: round1(p), f: round1(f), c: round1(c)
+          kcal: Math.round(Math.min(1000, kcal)), p: round1(p), f: round1(f), c: round1(c)
         };
         if (cMode === 'dish') {
-          const pg = Math.max(10, parseNum(document.getElementById('cf-pgrams').value) || 250);
+          const pg = Math.round(clamp(finiteOr(document.getElementById('cf-pgrams').value, 250), 10, MAX_FOOD_GRAMS));
           const pLbl = document.getElementById('cf-pname').value.trim() || `${pg}${t.g}`;
           const mult = 100 / pg;
-          entry.kcal = Math.round(kcal * mult); entry.p = round1(p * mult); entry.f = round1(f * mult); entry.c = round1(c * mult);
+          entry.kcal = Math.round(Math.min(1000, kcal * mult));
+          entry.p = round1(Math.min(1000, p * mult));
+          entry.f = round1(Math.min(1000, f * mult));
+          entry.c = round1(Math.min(1000, c * mult));
           entry.portions = [{ ru: `${pLbl} (~${pg}г)`, en: `${pLbl} (~${pg}g)`, g: pg }];
         }
+        entry = sanitizeCustomFoods([entry])[0] || entry;
         state.customFoods.unshift(entry); saveState(); closeModal(); if (onCreated) onCreated(entry);
       };
     };
@@ -2120,7 +2067,7 @@
   }
 
   // ==================== 10. WINDOW 1: TODAY ====================
-  const isValidW = v => typeof v === 'number' && !isNaN(v) && v >= 25 && v <= 350;
+  const isValidW = isValidWeight;
   function getLatestWeight() { const keys = Object.keys(state.weights).filter(k => isValidW(state.weights[k])).sort(); return keys.length ? state.weights[keys[keys.length - 1]] : null; }
   function getYesterdayWeight(dateStr) { const keys = Object.keys(state.weights).filter(k => k < dateStr && isValidW(state.weights[k])).sort(); return keys.length ? state.weights[keys[keys.length - 1]] : null; }
 
@@ -2426,22 +2373,7 @@
   }
 
   // ==================== 12. WINDOW 3: PROGRESS, SHARP 2026 CHARTS & SETTINGS ====================
-  function getWeightSeries(scale) {
-    const entries = Object.entries(state.weights)
-      .filter(([, v]) => typeof v === 'number' && !isNaN(v))
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([date, w]) => ({ date, w, ts: new Date(date + 'T12:00:00').getTime() }));
-    if (!entries.length) return [];
-    entries.forEach((pt, idx) => {
-      const cutoff = pt.ts - 6 * 86400000; let sum = 0, cnt = 0;
-      for (let j = idx; j >= 0; j--) { if (entries[j].ts >= cutoff) { sum += entries[j].w; cnt++; } else break; }
-      pt.avg7 = round1(sum / cnt);
-    });
-    if (scale === 'all') return entries;
-    const daysBack = Number(scale) || 30, minTs = entries[entries.length - 1].ts - (daysBack - 1) * 86400000;
-    const filtered = entries.filter(e => e.ts >= minTs);
-    return filtered.length >= 2 ? filtered : entries.slice(-Math.min(entries.length, daysBack));
-  }
+  function getWeightSeries(scale) { return Core.computeWeightSeries(state.weights, scale); }
 
   function drawWeightChart() {
     const cv = document.getElementById('weight-chart-canvas'); if (!cv) return;
@@ -2531,7 +2463,7 @@
       series.forEach((_, i) => { const d = Math.abs(xAt(i) - relX); if (d < bestD) { bestD = d; bestI = i; } });
       const pt = series[bestI];
       tip.classList.remove('hidden');
-      tip.innerHTML = `<div class="semibold" style="color:${colText};">${pt.date}: ${pt.w} ${t.kg}</div><div class="small" style="color:${colProt};">${t.avg7Line}: ${pt.avg7} ${t.kg}</div>`;
+      tip.innerHTML = `<div class="semibold" style="color:${colText};">${esc(pt.date)}: ${esc(pt.w)} ${esc(t.kg)}</div><div class="small" style="color:${colProt};">${esc(t.avg7Line)}: ${esc(pt.avg7)} ${esc(t.kg)}</div>`;
     };
     cv.onpointerdown = e => handlePointer(e.clientX);
     cv.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
@@ -2590,20 +2522,13 @@
       const relX = clientX - cv.getBoundingClientRect().left;
       const idx = Math.max(0, Math.min(6, Math.floor((relX - padL) / slotW)));
       const d = days7[idx]; tip.classList.remove('hidden');
-      tip.innerHTML = `<span class="semibold" style="color:${colText};">${d.iso.slice(5)}: ${d.info.sum.kcal} ${t.kcal}</span> · <span style="color:var(--protein);font-weight:600;">${t.pShort} ${d.info.sum.p}${t.g}</span>`;
+      tip.innerHTML = `<span class="semibold" style="color:${colText};">${esc(d.iso.slice(5))}: ${esc(d.info.sum.kcal)} ${esc(t.kcal)}</span> · <span style="color:var(--protein);font-weight:600;">${esc(t.pShort)} ${esc(d.info.sum.p)}${esc(t.g)}</span>`;
     };
     cv.onpointerdown = e => handlePointer(e.clientX);
     cv.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
   }
 
-  function calc7DayFoodStats() {
-    const d = new Date(); let kSum = 0, pSum = 0, cnt = 0;
-    for (let i = 0; i < 7; i++) {
-      const m = sumDayMacros(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`);
-      if (m.count > 0) { kSum += m.kcal; pSum += m.p; cnt++; } d.setDate(d.getDate() - 1);
-    }
-    return { avgKcal: cnt ? Math.round(kSum / cnt) : 0, avgProt: cnt ? Math.round(pSum / cnt) : 0 };
-  }
+  function calc7DayFoodStats() { return Core.compute7DayFoodStats(state.days); }
 
   function renderProgress() {
     const t = T(), prof = state.profile, targets = calcTargets();
@@ -2620,7 +2545,7 @@
       return `
         <div class="photo-slot" data-slot="${key}">
           <div class="small semibold">${esc(label)}</div>
-          <div class="photo-thumb-box">${ph ? `<img src="${ph.dataUrl}" alt="${esc(label)}">` : `<span class="muted">${ICONS.camera(20)}</span>`}</div>
+          <div class="photo-thumb-box">${(ph && safeImageUrl(ph.dataUrl)) ? `<img src="${esc(safeImageUrl(ph.dataUrl))}" alt="${esc(label)}">` : `<span class="muted">${ICONS.camera(20)}</span>`}</div>
           <div class="small muted">${ph ? `${ph.weight} ${t.kg}` : esc(t.noPhoto)}</div>
         </div>`;
     };
@@ -2873,16 +2798,21 @@
 
   document.getElementById('backup-file-input').addEventListener('change', e => {
     const file = e.target.files && e.target.files[0]; if (!file) return;
+    if (file.size > MAX_BACKUP_BYTES) { showToast(T().importErr); return; }
     const reader = new FileReader();
+    reader.onerror = () => showToast(T().importErr);
     reader.onload = () => {
       try {
         const data = JSON.parse(reader.result);
-        if (!data || !data.state || !data.state.profile) throw new Error('bad');
+        if (!data || typeof data !== 'object' || !data.state || typeof data.state !== 'object' || !data.state.profile) throw new Error('bad');
+        const nextState = mergeState(data.state);
+        const nextPhotos = sanitizePhotos(data.photos);
         confirmModal(T().importConfirm, async () => {
-          state = mergeState(data.state); photos = (data.photos && typeof data.photos === 'object' && !Array.isArray(data.photos)) ? data.photos : {};
+          state = nextState;
+          photos = nextPhotos;
           await idbClear('photos');
-          for (const p of Object.values(photos)) { if (p && p.id && p.dataUrl) await idbPut('photos', p); }
-          applyTheme(); saveState(true); renderAll(); showToast(T().importOk);
+          for (const p of Object.values(photos)) { await idbPut('photos', p); }
+          applyTheme(); saveState(true, true); renderAll(); showToast(T().importOk);
         });
       } catch { showToast(T().importErr); }
     };
@@ -2906,9 +2836,10 @@
     document.getElementById('rec-x').onclick = goFresh;
     document.getElementById('rec-fresh').onclick = goFresh;
     document.getElementById('rec-restore').onclick = async () => {
-      state = mergeState(backupObj.state); photos = backupObj.photos || {};
+      state = mergeState(backupObj.state);
+      photos = sanitizePhotos(backupObj.photos);
       await idbClear('photos');
-      for (const p of Object.values(photos)) { if (p && p.id && p.dataUrl) await idbPut('photos', p); }
+      for (const p of Object.values(photos)) { await idbPut('photos', p); }
       applyTheme(); saveState(true); closeModal(); renderAll(); showToast(t.importOk);
     };
   }
@@ -3127,7 +3058,7 @@
     if (capApp && capApp.addListener) capApp.addListener('appStateChange', st => { if (st && st.isActive === false && nativeWritePending) writeNativeBackupNow(); });
   } catch {}
   window.addEventListener('resize', () => { if (state.activeTab === 'progress') { drawWeightChart(); drawNutritionChart(); } });
-  window.__CheckSaveDebug = { calcTargets, getDayStatus, deleteFoodWithUndo, openInfoModal };
+  window.__CheckSaveDebug = { Core, calcTargets, getDayStatus, deleteFoodWithUndo, openInfoModal };
 
   (async function boot() {
     let introDone;

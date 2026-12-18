@@ -21,8 +21,8 @@
 
 Built by an indie developer (**slavasayver**) while losing weight and getting tired of bloated calorie apps locked behind subscriptions, ads, and mandatory cloud accounts.
 
-- **100% Offline & Private:** Zero servers, zero ads, zero analytics SDKs. All food logs, weight history, and transformation photos stay locally on your device (`localStorage`, `IndexedDB`, and local Android backups).
-- **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%` capped at `-600 kcal`) with protected safety floors (`1200 kcal` F / `1500 kcal` M).
+- **100% Offline & Private:** Zero servers, zero ads, zero analytics SDKs, and **no `INTERNET` permission** in `AndroidManifest.xml`. All food logs, weight history, and transformation photos stay locally on your device (`localStorage`, `IndexedDB`, and local Android backups).
+- **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%`, all capped at `-600 kcal/day`) with **18+ adult-only deficit protection** and safety floors (`1200 kcal` F / `1500 kcal` M).
 - **Protein Priority (`1.6–2.2 g/kg`):** Protects lean muscle during a cut and keeps you full, with optional target-weight basis for high BMI and built-in `(i)` explainers.
 - **606+ Built-In Foods & Dishes:** 489 exact ingredients (raw & cooked) + 117 dishes with portion sizes, custom food creator, Favorites, and Recent history.
 - **7-Day Weight Trend & Calendar:** Rolling 7-day moving average chart to filter out daily water fluctuations, plus a color-coded calendar with Gold Stars (`★`) for hitting protein targets.
@@ -60,7 +60,9 @@ Download the latest signed **`CheckSave.apk`** from [**Releases**](../../release
 > ```
 
 ### 2. Web / Browser (PC, iOS, Android)
-Serve the `www/` folder locally (or upload `www/` to GitHub Pages / Itch.io HTML5):
+- **Live Web App:** [slavasayver.github.io/check-save](https://slavasayver.github.io/check-save/)
+- **Itch.io:** [slavasayver.itch.io/check-save](https://slavasayver.itch.io/check-save)
+- Or serve locally:
 ```bash
 npx serve www
 ```
@@ -75,6 +77,14 @@ cd android && ./gradlew assembleRelease   # Windows: gradlew.bat assembleRelease
 
 ---
 
+## Verification & Tests
+Core calculations (`www/core.js`), backup/XSS sanitizers, food database integrity (`www/database.js`), and static metadata are covered by zero-dependency Node.js tests:
+```bash
+npm test
+npm run check
+```
+Releases include `SHA256SUMS.txt` alongside SLSA provenance attestation.
+
 ## Legal & Notices
 - **License:** [MIT License](LICENSE)
 - **Privacy Policy:** [PRIVACY.md](PRIVACY.md) (Zero data collection)
@@ -82,4 +92,4 @@ cd android && ./gradlew assembleRelease   # Windows: gradlew.bat assembleRelease
 - **Third-Party Licenses:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-*Built by **slavasayver** · Currently developing a commercial **2D psychological horror drama** game — follow on [YouTube](https://youtube.com/@slavasayver) & [Telegram](https://t.me/slavasayver) if you enjoy clean, honest indie projects!*
+*Built by **slavasayver** · Follow updates on [slavasayver.github.io](https://slavasayver.github.io/), [Itch.io](https://slavasayver.itch.io/color-of-your-shirt), [YouTube](https://www.youtube.com/@slavasayver) & [Telegram](https://t.me/slavasayver).*
