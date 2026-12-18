@@ -603,34 +603,59 @@
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-items: end; }
   </style>
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    "name": "Вячеслав Кузьмин",
-    "alternateName": [
-      "Slava Saver",
-      "Слава Сейвер",
-      "slavasayver"
-    ],
-    "jobTitle": "Indie Developer & Creator",
-    "founder": {
-      "@type": "Organization",
-      "name": "Итерация Идей",
-      "alternateName": "Iteration Ideas"
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Person",
+      "@id": "https://slavasayver.github.io/#person",
+      "name": "Кузьмин Вячеслав Сергеевич",
+      "alternateName": ["slavasayver", "славасейвер", "SlavaSayver", "Slava Sayver", "Слава Сейвер", "Slava Saver", "Вячеслав Кузьмин"],
+      "url": "https://slavasayver.github.io/",
+      "jobTitle": "Indie Developer & Founder",
+      "affiliation": [
+        {
+          "@type": "OrganizationRole",
+          "roleName": "Founder",
+          "memberOf": { "@id": "https://slavasayver.github.io/#iteration-ideas" }
+        }
+      ],
+      "sameAs": [
+        "https://github.com/slavasayver",
+        "https://t.me/Sayvver",
+        "https://www.youtube.com/@slavasayver",
+        "https://www.twitch.tv/slavasayver",
+        "https://www.tiktok.com/@slavasayver",
+        "https://www.instagram.com/slavasayver/",
+        "https://slavasayver.itch.io/check-save"
+      ],
+      "knowsAbout": ["Android Development", "Open Source", "Game Development", "Check Save"]
     },
-    "sameAs": [
-      "https://github.com/slavasayver",
-      "https://t.me/Sayvver",
-      "https://www.youtube.com/@slavasayver"
-    ],
-    "knowsAbout": [
-      "Android Development",
-      "Open Source",
-      "Game Development",
-      "Check Save"
-    ]
-  }
-  </script>
+    {
+      "@type": "Organization",
+      "@id": "https://slavasayver.github.io/#iteration-ideas",
+      "name": "Итерация Идей",
+      "alternateName": "Iteration Ideas",
+      "legalName": "ИП Кузьмин Вячеслав Сергеевич",
+      "taxID": "421305862194",
+      "url": "https://slavasayver.github.io/#iteration-ideas",
+      "founder": { "@id": "https://slavasayver.github.io/#person" }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://slavasayver.github.io/check-save/#app",
+      "name": "Check Save",
+      "alternateName": "Чек Сейв",
+      "operatingSystem": "Android, Web",
+      "applicationCategory": "HealthApplication",
+      "url": "https://slavasayver.github.io/check-save/",
+      "author": { "@id": "https://slavasayver.github.io/#person" },
+      "publisher": { "@id": "https://slavasayver.github.io/#iteration-ideas" },
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "RUB" }
+    }
+  ]
+}
+</script>
 </head>
 <body>
 
