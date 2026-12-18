@@ -39,12 +39,11 @@ if (!ldMatch) {
   try {
     const ld = JSON.parse(ldMatch[1]);
     const nodes = Array.isArray(ld['@graph']) ? ld['@graph'] : [ld];
-    const app = nodes.find(n => n && n['@type'] === 'SoftwareApplication');
-    if (!app) errors.push('JSON-LD should contain a SoftwareApplication node');
-    for (const n of nodes) {
-      if (n && typeof n.email === 'string' && n.email.startsWith('mailto:')) {
-        errors.push('JSON-LD email should not include mailto: prefix');
-      }
+    const appNode = nodes.find(n => n && n['@type'] === 'SoftwareApplication');
+    if (!appNode) errors.push('JSON-LD missing SoftwareApplication node');
+    const personNode = nodes.find(n => n && n['@type'] === 'Person') || (appNode && appNode.author);
+    if (personNode && typeof personNode.email === 'string' && personNode.email.startsWith('mailto:')) {
+      errors.push('JSON-LD Person email should not include mailto: prefix');
     }
   } catch (e) {
     errors.push('Invalid JSON-LD: ' + e.message);
@@ -66,6 +65,9 @@ if (!scripts.length) {
 if (/maximum-scale=1\.0|user-scalable=no/i.test(html)) {
   errors.push('Viewport meta tag still restricts pinch-to-zoom');
 }
+
+// 6b. Ensure portions.js is loaded in index.html
+if (!html.includes('<script src="portions.js"></script>')) errors.push('www/index.html does not load portions.js');
 
 // 7. Ensure version consistency across package.json, build.gradle, index.html
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));

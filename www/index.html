@@ -9,6 +9,7 @@
   <title>Check Save — Чек Сейв | by slavasayver</title>
   <link rel="stylesheet" href="fonts/fonts.css" />
   <script src="database.js"></script>
+  <script src="portions.js"></script>
   <script src="core.js"></script>
   <style>
   :root {
@@ -600,6 +601,17 @@
   .form-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; line-height: 1.25; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-items: end; }
+  .unit-stepper-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .unit-stepper { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--hairline); border-radius: 14px; padding: 4px; }
+  .unit-step-btn { width: 38px; height: 38px; border: none; border-radius: 10px; background: var(--card); color: var(--text); font-size: 20px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-card); }
+  .unit-step-btn:active { transform: scale(0.94); }
+  .unit-step-inp { width: 58px; text-align: center; border: none; background: transparent; color: var(--text); font-size: 18px; font-weight: 800; font-family: inherit; outline: none; }
+  .unit-step-unit { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 8px 0 2px; }
+  .unit-hint { font-size: 12px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
+  .unit-hint b { color: var(--text); font-weight: 600; }
+  .meal-copy-btn { border: 1px solid var(--hairline); background: var(--surface); color: var(--muted); font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; flex-shrink: 0; font-family: inherit; }
+  .meal-copy-btn:active { transform: scale(0.96); }
+  .picker-unit-sub { font-size: 11.5px; color: var(--muted); opacity: 0.85; }
   </style>
   <script type="application/ld+json">
 {
@@ -648,7 +660,7 @@
       "@id": "https://slavasayver.github.io/check-save/#app",
       "name": "Check Save",
       "alternateName": "Чек Сейв",
-      "softwareVersion": "1.0.4",
+      "softwareVersion": "1.0.5",
       "operatingSystem": "Android, Web",
       "applicationCategory": "HealthApplication",
       "url": "https://slavasayver.github.io/check-save/",
@@ -802,6 +814,12 @@
         salad: 'Салаты', breakfast: 'Завтраки', fastfood: 'Фастфуд и Азия'
       },
       grams: 'Граммы (г)',
+      measureLabel: 'Мера / порция:',
+      gramsModeChip: 'Граммы (г)',
+      customUnitLabel: '1 шт / порция, г (опц.)',
+      customUnitPh: 'Напр. 60 для батончика',
+      copyYesterday: 'Как вчера',
+      copiedMealToast: 'Скопировано из вчера',
       timeLabel: 'Время',
       portionsLabel: 'Размер порции:',
       reset0: 'Сброс',
@@ -936,7 +954,7 @@
       showMore: 'Показать ещё...',
       foundCount: 'Найдено',
       noMatches: 'Ничего не найдено. Нажмите «+ Свое»!',
-      aboutDev: 'Check Save v1.0.4 · Разработчик: slavasayver',
+      aboutDev: 'Check Save v1.0.5 · Разработчик: slavasayver',
       aboutDesc: '100% автономный трекер питания и белка без рекламы, серверов и подписок.',
       aboutDisclaimer: 'Носит информационный характер и не заменяет консультацию врача.',
       infoGotIt: 'Понятно',
@@ -1000,6 +1018,12 @@
         salad: 'Salads', breakfast: 'Breakfasts', fastfood: 'Fast Food & Asian'
       },
       grams: 'Grams (g)',
+      measureLabel: 'Unit / portion:',
+      gramsModeChip: 'Grams (g)',
+      customUnitLabel: '1 pc / serving, g (opt.)',
+      customUnitPh: 'e.g. 60 for a bar',
+      copyYesterday: 'Copy yesterday',
+      copiedMealToast: 'Copied from yesterday',
       timeLabel: 'Time',
       portionsLabel: 'Portion size:',
       reset0: 'Reset',
@@ -1134,7 +1158,7 @@
       showMore: 'Show more...',
       foundCount: 'Found',
       noMatches: 'No matches. Try "+ Custom"!',
-      aboutDev: 'Check Save v1.0.4 · Built by slavasayver',
+      aboutDev: 'Check Save v1.0.5 · Built by slavasayver',
       aboutDesc: '100% offline calorie & protein tracker with zero ads, servers, or subscriptions.',
       aboutDisclaimer: 'For informational purposes only; not medical advice.',
       infoGotIt: 'Got it',
@@ -1156,7 +1180,8 @@
   const {
     MAX_BACKUP_BYTES, MAX_FOOD_GRAMS, pad2, todayISO, parseNum, finiteOr, clamp,
     round1, fmtInt, esc, safeImageUrl, isValidWeight, sanitizeWeights, sanitizeDays,
-    sanitizePhotos, sanitizeCustomFoods
+    sanitizePhotos, sanitizeCustomFoods,
+    matchesFoodQuery, scoreFoodMatch, formatCountNum, formatUnitLabel, formatApproxUnits
   } = Core;
   const nowTimeStr = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -1797,17 +1822,23 @@
 
     const renderPickerList = (animateList = true) => {
       syncCategoriesBar();
-      const all = getAllFoods(), q = query.trim().toLowerCase();
+      const all = getAllFoods(), q = query.trim();
+      const favSet = new Set(state.favorites);
       let list = all.filter(item => {
         if (mode === 'exact' && item.mode !== 'exact') return false;
         if (mode === 'dish' && item.mode !== 'dish') return false;
-        if (mode === 'fav' && !state.favorites.includes(item.id)) return false;
+        if (mode === 'fav' && !favSet.has(item.id)) return false;
         if (mode === 'recent' && !state.recent.includes(item.id)) return false;
         if (cat !== 'all' && item.cat !== cat) return false;
-        if (q && !`${item.ru} ${item.en}`.toLowerCase().includes(q)) return false;
+        if (q && !matchesFoodQuery(item, q)) return false;
         return true;
       });
-      if (mode === 'recent') list.sort((a, b) => state.recent.indexOf(a.id) - state.recent.indexOf(b.id));
+      if (mode === 'recent' && !q) {
+        list.sort((a, b) => state.recent.indexOf(a.id) - state.recent.indexOf(b.id));
+      } else if (q) {
+        list.sort((a, b) => scoreFoodMatch(b, q, state.lang, favSet.has(b.id), state.recent.indexOf(b.id))
+          - scoreFoodMatch(a, q, state.lang, favSet.has(a.id), state.recent.indexOf(a.id)));
+      }
 
       document.getElementById('pk-count').textContent = `${t.foundCount}: ${list.length}`;
       const listEl = document.getElementById('pk-list');
@@ -1816,14 +1847,29 @@
 
       listEl.innerHTML = list.slice(0, showLimit).map(item => {
         const isFav = state.favorites.includes(item.id);
-        const tag = item.mode === 'dish' ? (state.lang==='ru'?'Блюдо':'Dish') : `100 ${t.g}`;
+        const firstUnit = (item.mode === 'exact' && Array.isArray(item.units) && item.units.length) ? item.units[0] : null;
+        let metaHtml = '';
+        if (firstUnit) {
+          const uShort = state.lang === 'ru' ? (firstUnit.shortRu || 'шт') : (firstUnit.shortEn || 'pc');
+          const uKcal = Math.round(item.kcal * firstUnit.g / 100);
+          const uProt = round1(item.p * firstUnit.g / 100);
+          const gStr = formatCountNum(firstUnit.g);
+          metaHtml = `
+            <span>1 ${esc(uShort)} ≈ ${gStr} ${t.g} · ${uKcal} ${t.kcal}</span>
+            <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${uProt}${t.g}</span>
+            <span class="picker-unit-sub">(100${t.g}: ${item.kcal})</span>`;
+        } else {
+          const tag = item.mode === 'dish' ? (state.lang==='ru'?'Блюдо':'Dish') : `100 ${t.g}`;
+          metaHtml = `
+            <span>${tag} · ${item.kcal} ${t.kcal}</span>
+            <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${item.p}${t.g}</span>`;
+        }
         return `
           <div class="picker-item" data-pick="${esc(item.id)}">
             <div style="min-width:0;flex:1;">
               <div class="semibold" style="word-break:break-word;">${esc(foodName(item))}</div>
-              <div class="small muted" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px;">
-                <span>${tag} · ${item.kcal} ${t.kcal}</span>
-                <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${item.p}${t.g}</span>
+              <div class="small muted" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;">
+                ${metaHtml}
               </div>
             </div>
             <button class="fav-btn ${isFav ? 'is-fav' : ''}" data-fav="${esc(item.id)}">★</button>
@@ -1905,12 +1951,83 @@
   }
 
   function openAddFoodDetail(dateStr, mealKey, food, onDone, existingEntry = null, onBack = null) {
-    const t = T(), isDish = food.mode === 'dish' && Array.isArray(food.portions) && food.portions.length > 0;
+    const t = T(), isRu = state.lang === 'ru';
+    const isDish = food.mode === 'dish' && Array.isArray(food.portions) && food.portions.length > 0;
+    const units = (!isDish && Array.isArray(food.units) && food.units.length > 0) ? food.units : [];
+    const hasUnits = units.length > 0;
     const defIdx = isDish ? Math.min(1, food.portions.length - 1) : 0;
-    let grams = existingEntry ? existingEntry.grams : (isDish ? food.portions[defIdx].g : 100);
+
+    let activeUnitIdx = hasUnits ? 0 : -1; // -1 means grams mode
+    let unitCount = 1;
+    let grams = existingEntry ? existingEntry.grams : (isDish ? food.portions[defIdx].g : (hasUnits ? Math.max(1, Math.round(units[0].g)) : 100));
     let selPortionRu = existingEntry ? (existingEntry.portionRu || (isDish && existingEntry.portionLabel ? (food.portions.find(q => q.ru===existingEntry.portionLabel || q.en===existingEntry.portionLabel)?.ru || existingEntry.portionLabel) : '')) : (isDish ? food.portions[defIdx].ru : '');
     let selPortionEn = existingEntry ? (existingEntry.portionEn || (isDish && existingEntry.portionLabel ? (food.portions.find(q => q.ru===existingEntry.portionLabel || q.en===existingEntry.portionLabel)?.en || existingEntry.portionLabel) : '')) : (isDish ? food.portions[defIdx].en : '');
     let timeVal = existingEntry ? existingEntry.time : (getDayData(dateStr).mealTimes[mealKey] || nowTimeStr());
+
+    // Restore exact unit & count when editing an existing entry
+    if (existingEntry && hasUnits) {
+      const pTxt = (existingEntry.portionRu || existingEntry.portionEn || existingEntry.portionLabel || '');
+      let matched = -1;
+      for (let i = 0; i < units.length; i++) {
+        const u = units[i];
+        const mCnt = pTxt.match(/^([0-9]+(?:\.[0-9]+)?)/);
+        if (mCnt && (pTxt.includes(u.shortRu) || pTxt.includes(u.shortEn))) {
+          const estG = Math.round(Number(mCnt[1]) * u.g);
+          if (Math.abs(estG - existingEntry.grams) <= Math.max(2, u.g * 0.08)) {
+            matched = i;
+            unitCount = Number(mCnt[1]);
+            break;
+          }
+        }
+      }
+      if (matched === -1) activeUnitIdx = -1; // edited as custom grams
+      else activeUnitIdx = matched;
+    } else if (!existingEntry && hasUnits) {
+      const u0 = units[0];
+      unitCount = (Array.isArray(u0.quick) && u0.quick.includes(1)) ? 1 : (u0.quick && u0.quick[0] ? u0.quick[0] : 1);
+      grams = Math.max(1, Math.round(unitCount * u0.g));
+      selPortionRu = formatUnitLabel(unitCount, u0, 'ru');
+      selPortionEn = formatUnitLabel(unitCount, u0, 'en');
+    }
+
+    const renderUnitControlsHtml = () => {
+      if (!hasUnits) return '';
+      const modeChips = units.map((u, i) => {
+        const lbl = isRu ? u.ru : u.en;
+        return `<button type="button" class="chip ${activeUnitIdx === i ? 'active' : ''}" data-uidx="${i}">${esc(lbl)} · ${formatCountNum(u.g)} ${t.g}</button>`;
+      }).join('') + `<button type="button" class="chip ${activeUnitIdx === -1 ? 'active' : ''}" data-uidx="-1">${esc(t.gramsModeChip)}</button>`;
+
+      if (activeUnitIdx >= 0) {
+        const u = units[activeUnitIdx];
+        const uShort = isRu ? (u.shortRu || 'шт') : (u.shortEn || 'pc');
+        const quickList = Array.isArray(u.quick) && u.quick.length ? u.quick : [1, 2, 3, 4, 5];
+        return `
+          <div class="small muted semibold" style="margin-bottom:6px;">${esc(t.measureLabel)}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${modeChips}</div>
+          <div class="unit-stepper-row">
+            <div class="unit-stepper">
+              <button type="button" class="unit-step-btn" id="fd-u-minus">−</button>
+              <input type="number" inputmode="decimal" step="${u.step || 1}" min="0.25" max="100" class="unit-step-inp" id="fd-u-count" value="${formatCountNum(unitCount)}" />
+              <span class="unit-step-unit">${esc(uShort)}</span>
+              <button type="button" class="unit-step-btn" id="fd-u-plus">+</button>
+            </div>
+            <div class="unit-hint" id="fd-u-formula" style="margin:0;"></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+            ${quickList.map(q => `<button type="button" class="chip ${Number(unitCount) === Number(q) ? 'active' : ''}" data-ucnt="${q}">${q === 0.5 ? '½' : formatCountNum(q)} ${esc(uShort)}</button>`).join('')}
+          </div>`;
+      }
+      return `
+        <div class="small muted semibold" style="margin-bottom:6px;">${esc(t.measureLabel)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${modeChips}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+          <button type="button" class="chip" data-addg="50">+50 ${t.g}</button>
+          <button type="button" class="chip" data-addg="100">+100 ${t.g}</button>
+          <button type="button" class="chip" data-addg="150">+150 ${t.g}</button>
+          <button type="button" class="chip" data-addg="200">+200 ${t.g}</button>
+          <button type="button" class="chip" id="fd-reset0">${esc(t.reset0)}</button>
+        </div>`;
+    };
 
     openModal(`
       <div class="modal-head">
@@ -1921,26 +2038,32 @@
         <button class="btn btn-icon" id="fd-close">×</button>
       </div>
       <div class="modal-body">
-        ${isDish ? `
-          <div class="small muted semibold" style="margin-bottom:8px;">${esc(t.portionsLabel)}</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;" id="fd-portions">
-            ${food.portions.map((q, idx) => {
-              const lbl = state.lang === 'ru' ? q.ru : q.en;
-              const active = existingEntry ? (selPortionRu === q.ru || selPortionEn === q.en || existingEntry.portionLabel === q.ru || existingEntry.portionLabel === q.en) : (idx === defIdx);
-              return `<button class="chip ${active ? 'active' : ''}" data-pg="${q.g}" data-pru="${esc(q.ru)}" data-pen="${esc(q.en)}">${esc(lbl)}</button>`;
-            }).join('')}
-          </div>
-        ` : `
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
-            <button class="chip" data-addg="50">+50 ${t.g}</button>
-            <button class="chip" data-addg="100">+100 ${t.g}</button>
-            <button class="chip" data-addg="150">+150 ${t.g}</button>
-            <button class="chip" data-addg="200">+200 ${t.g}</button>
-            <button class="chip" id="fd-reset0">${esc(t.reset0)}</button>
-          </div>
-        `}
+        <div id="fd-controls-wrap">
+          ${isDish ? `
+            <div class="small muted semibold" style="margin-bottom:8px;">${esc(t.portionsLabel)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;" id="fd-portions">
+              ${food.portions.map((q, idx) => {
+                const lbl = isRu ? q.ru : q.en;
+                const active = existingEntry ? (selPortionRu === q.ru || selPortionEn === q.en || existingEntry.portionLabel === q.ru || existingEntry.portionLabel === q.en) : (idx === defIdx);
+                return `<button type="button" class="chip ${active ? 'active' : ''}" data-pg="${q.g}" data-pru="${esc(q.ru)}" data-pen="${esc(q.en)}">${esc(lbl)}</button>`;
+              }).join('')}
+            </div>
+          ` : (hasUnits ? renderUnitControlsHtml() : `
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+              <button type="button" class="chip" data-addg="50">+50 ${t.g}</button>
+              <button type="button" class="chip" data-addg="100">+100 ${t.g}</button>
+              <button type="button" class="chip" data-addg="150">+150 ${t.g}</button>
+              <button type="button" class="chip" data-addg="200">+200 ${t.g}</button>
+              <button type="button" class="chip" id="fd-reset0">${esc(t.reset0)}</button>
+            </div>
+          `)}
+        </div>
         <div class="grid-2" style="margin-bottom:14px;">
-          <div class="form-row" style="margin:0;"><label>${esc(t.grams)}</label><input type="number" inputmode="decimal" step="1" min="1" class="input" id="fd-grams" value="${grams}" /></div>
+          <div class="form-row" style="margin:0;">
+            <label>${esc(t.grams)}</label>
+            <input type="number" inputmode="decimal" step="1" min="1" class="input" id="fd-grams" value="${grams}" />
+            <div class="unit-hint" id="fd-grams-hint"></div>
+          </div>
           <div class="form-row" style="margin:0;"><label>${esc(t.timeLabel)}</label><input type="time" class="input" id="fd-time" value="${esc(timeVal)}" /></div>
         </div>
         <div class="sub-card" id="fd-preview" style="margin-bottom:16px;"></div>
@@ -1950,9 +2073,15 @@
         </div>
       </div>`, false);
 
-    const gramsEl = document.getElementById('fd-grams'), timeEl = document.getElementById('fd-time'), prevEl = document.getElementById('fd-preview');
+    const gramsEl = document.getElementById('fd-grams');
+    const timeEl = document.getElementById('fd-time');
+    const prevEl = document.getElementById('fd-preview');
+    const hintEl = document.getElementById('fd-grams-hint');
+    const controlsWrap = document.getElementById('fd-controls-wrap');
+
     const updatePrev = () => {
-      const k = Math.max(0, parseNum(gramsEl.value) || 0) / 100;
+      const gVal = Math.max(0, finiteOr(gramsEl.value, 0));
+      const k = gVal / 100;
       prevEl.innerHTML = `
         <div class="row-between">
           <div style="display:flex;align-items:baseline;gap:5px;"><span style="font-size:26px;font-weight:800;">${Math.round(food.kcal * k)}</span> <span class="small muted">${t.kcal}</span></div>
@@ -1964,26 +2093,136 @@
           <span>${esc(t.fats)}: <b style="color:var(--text);">${round1(food.f * k)} ${t.g}</b></span>
           <span>${esc(t.carbs)}: <b style="color:var(--text);">${round1(food.c * k)} ${t.g}</b></span>
         </div>`;
+      if (hasUnits) {
+        const refU = activeUnitIdx >= 0 ? units[activeUnitIdx] : units[0];
+        const refShort = isRu ? (refU.shortRu || 'шт') : (refU.shortEn || 'pc');
+        const formulaEl = document.getElementById('fd-u-formula');
+        if (formulaEl && activeUnitIdx >= 0) {
+          formulaEl.innerHTML = `<b>${formatCountNum(unitCount)}</b> × ${formatCountNum(refU.g)} ${t.g} = <b>${Math.round(gVal)} ${t.g}</b>`;
+        }
+        if (hintEl) {
+          if (activeUnitIdx === -1 && gVal > 0) {
+            hintEl.textContent = `≈ ${formatApproxUnits(gVal, refU, state.lang)} (1 ${refShort} ≈ ${formatCountNum(refU.g)} ${t.g})`;
+          } else {
+            hintEl.textContent = '';
+          }
+        }
+      }
     };
+
+    const syncUnitToGrams = () => {
+      if (activeUnitIdx < 0) return;
+      const u = units[activeUnitIdx];
+      const safeCnt = clamp(finiteOr(unitCount, 0), 0, 100);
+      unitCount = safeCnt;
+      grams = safeCnt > 0 ? Math.max(1, Math.round(safeCnt * u.g)) : 0;
+      gramsEl.value = grams;
+      selPortionRu = safeCnt > 0 ? formatUnitLabel(safeCnt, u, 'ru') : '';
+      selPortionEn = safeCnt > 0 ? formatUnitLabel(safeCnt, u, 'en') : '';
+      controlsWrap.querySelectorAll('[data-ucnt]').forEach(b => {
+        b.classList.toggle('active', Number(b.getAttribute('data-ucnt')) === Number(unitCount));
+      });
+      updatePrev();
+    };
+
+    const bindControls = () => {
+      controlsWrap.querySelectorAll('[data-uidx]').forEach(b => {
+        b.onclick = () => {
+          const nextIdx = Number(b.getAttribute('data-uidx'));
+          activeUnitIdx = nextIdx;
+          if (nextIdx >= 0) {
+            const u = units[nextIdx];
+            const curG = finiteOr(gramsEl.value, 0);
+            const approx = curG > 0 ? Math.max(u.step || 1, Math.round((curG / u.g) / (u.step || 1)) * (u.step || 1)) : 1;
+            unitCount = clamp(Math.round(approx * 100) / 100, 0.25, 100);
+            controlsWrap.innerHTML = renderUnitControlsHtml();
+            bindControls();
+            syncUnitToGrams();
+          } else {
+            selPortionRu = ''; selPortionEn = '';
+            controlsWrap.innerHTML = renderUnitControlsHtml();
+            bindControls();
+            updatePrev();
+          }
+        };
+      });
+      const uInp = document.getElementById('fd-u-count');
+      const uMin = document.getElementById('fd-u-minus');
+      const uPlus = document.getElementById('fd-u-plus');
+      if (uInp && activeUnitIdx >= 0) {
+        const step = units[activeUnitIdx].step || 1;
+        uInp.oninput = () => {
+          const v = parseNum(uInp.value);
+          unitCount = Number.isFinite(v) && v >= 0 ? Math.min(100, v) : 0;
+          syncUnitToGrams();
+        };
+        if (uMin) uMin.onclick = () => {
+          const cur = finiteOr(uInp.value, unitCount);
+          unitCount = Math.max(step, Math.round((cur - step) * 100) / 100);
+          uInp.value = formatCountNum(unitCount);
+          syncUnitToGrams();
+        };
+        if (uPlus) uPlus.onclick = () => {
+          const cur = finiteOr(uInp.value, unitCount);
+          unitCount = Math.min(100, Math.round((cur + step) * 100) / 100);
+          uInp.value = formatCountNum(unitCount);
+          syncUnitToGrams();
+        };
+      }
+      controlsWrap.querySelectorAll('[data-ucnt]').forEach(b => {
+        b.onclick = () => {
+          unitCount = Number(b.getAttribute('data-ucnt'));
+          const inp = document.getElementById('fd-u-count');
+          if (inp) inp.value = formatCountNum(unitCount);
+          syncUnitToGrams();
+        };
+      });
+      controlsWrap.querySelectorAll('[data-addg]').forEach(b => {
+        b.onclick = () => {
+          gramsEl.value = Math.max(0, finiteOr(gramsEl.value, 0)) + Number(b.getAttribute('data-addg'));
+          selPortionRu = ''; selPortionEn = '';
+          controlsWrap.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
+          updatePrev();
+        };
+      });
+      const r0 = document.getElementById('fd-reset0');
+      if (r0) r0.onclick = () => {
+        gramsEl.value = 0; selPortionRu = ''; selPortionEn = '';
+        controlsWrap.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
+        updatePrev();
+      };
+      controlsWrap.querySelectorAll('[data-pg]').forEach(b => {
+        b.onclick = () => {
+          controlsWrap.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
+          b.classList.add('active');
+          gramsEl.value = b.getAttribute('data-pg');
+          selPortionRu = b.getAttribute('data-pru');
+          selPortionEn = b.getAttribute('data-pen');
+          updatePrev();
+        };
+      });
+    };
+
+    bindControls();
     document.getElementById('fd-close').onclick = closeModal;
     const fdBack = document.getElementById('fd-back'); if (fdBack && onBack) fdBack.onclick = onBack;
     gramsEl.oninput = () => {
+      if (hasUnits && activeUnitIdx >= 0) {
+        activeUnitIdx = -1;
+        controlsWrap.innerHTML = renderUnitControlsHtml();
+        bindControls();
+      }
       selPortionRu = ''; selPortionEn = '';
-      document.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
+      controlsWrap.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
       updatePrev();
     };
-    document.querySelectorAll('[data-addg]').forEach(b => { b.onclick = () => { gramsEl.value = Math.max(0, parseNum(gramsEl.value) || 0) + Number(b.getAttribute('data-addg')); selPortionRu = ''; selPortionEn = ''; updatePrev(); }; });
-    const r0 = document.getElementById('fd-reset0'); if (r0) r0.onclick = () => { gramsEl.value = 0; selPortionRu = ''; selPortionEn = ''; updatePrev(); };
-    document.querySelectorAll('[data-pg]').forEach(b => {
-      b.onclick = () => { document.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active')); b.classList.add('active'); gramsEl.value = b.getAttribute('data-pg'); selPortionRu = b.getAttribute('data-pru'); selPortionEn = b.getAttribute('data-pen'); updatePrev(); };
-    });
     const delBtn = document.getElementById('fd-del');
     if (delBtn && existingEntry) delBtn.onclick = () => { closeModal(); deleteFoodWithUndo(dateStr, existingEntry.uid, onDone); };
     document.getElementById('fd-save').onclick = () => {
       const rawG = parseNum(gramsEl.value);
       if (!Number.isFinite(rawG) || rawG <= 0 || rawG > MAX_FOOD_GRAMS) { showToast(t.gramsErr); gramsEl.focus(); return; }
       const g = Math.max(1, Math.round(rawG)), tm = timeEl.value || nowTimeStr(), day = ensureDay(dateStr);
-      const selPortionLabel = state.lang === 'ru' ? selPortionRu : selPortionEn;
+      const selPortionLabel = isRu ? selPortionRu : selPortionEn;
       if (existingEntry) {
         existingEntry.grams = g; existingEntry.time = tm;
         existingEntry.portionLabel = selPortionLabel;
@@ -2001,14 +2240,15 @@
   function openCustomFoodModal(onCreated) {
     const t = T(), isRu = state.lang === 'ru';
     let cMode = 'exact';
-    const draft = { ru: '', en: '', pname: isRu ? '1 порция' : '1 serving', pgrams: '250', kcal: '180', p: '14', f: '6', c: '16' };
+    const draft = { ru: '', en: '', pname: isRu ? '1 порция' : '1 serving', pgrams: '250', unitG: '', kcal: '180', p: '14', f: '6', c: '16' };
     const saveDraft = () => {
       const elRu = document.getElementById('cf-ru'), elEn = document.getElementById('cf-en');
       if (elRu) draft.ru = elRu.value;
       if (elEn) draft.en = elEn.value;
-      const elPn = document.getElementById('cf-pname'), elPg = document.getElementById('cf-pgrams');
+      const elPn = document.getElementById('cf-pname'), elPg = document.getElementById('cf-pgrams'), elUg = document.getElementById('cf-unit-g');
       if (elPn) draft.pname = elPn.value;
       if (elPg) draft.pgrams = elPg.value;
+      if (elUg) draft.unitG = elUg.value;
       draft.kcal = document.getElementById('cf-kcal').value;
       draft.p = document.getElementById('cf-p').value;
       draft.f = document.getElementById('cf-f').value;
@@ -2025,7 +2265,9 @@
             <button class="chip ${cMode==='dish'?'active':''}" id="cf-m-dish" style="justify-content:center;">${esc(t.customModeDish)}</button>
           </div>
           ${isRu ? fieldRu + fieldEn : fieldEn + fieldRu}
-          ${cMode === 'dish' ? `<div class="grid-2"><div class="form-row"><label>${esc(t.portionName)}</label><input class="input" id="cf-pname" value="${esc(draft.pname)}" /></div><div class="form-row"><label>${esc(t.portionGrams)}</label><input type="number" class="input" id="cf-pgrams" value="${esc(draft.pgrams)}" /></div></div>` : ''}
+          ${cMode === 'dish'
+            ? `<div class="grid-2"><div class="form-row"><label>${esc(t.portionName)}</label><input class="input" id="cf-pname" value="${esc(draft.pname)}" /></div><div class="form-row"><label>${esc(t.portionGrams)}</label><input type="number" class="input" id="cf-pgrams" value="${esc(draft.pgrams)}" /></div></div>`
+            : `<div class="form-row"><label>${esc(t.customUnitLabel)}</label><input type="number" step="0.5" min="1" class="input" id="cf-unit-g" value="${esc(draft.unitG)}" placeholder="${esc(t.customUnitPh)}" /></div>`}
           <div class="small muted semibold" style="margin-bottom:8px;">${esc(cMode==='dish'?t.macrosPerPortion:t.macrosPer100)}</div>
           <div class="grid-2">
             <div class="form-row"><label>${esc(t.kcal)}</label><input type="number" step="0.1" class="input" id="cf-kcal" value="${esc(draft.kcal)}" /></div>
@@ -2058,6 +2300,12 @@
           entry.f = round1(Math.min(1000, f * mult));
           entry.c = round1(Math.min(1000, c * mult));
           entry.portions = [{ ru: `${pLbl} (~${pg}г)`, en: `${pLbl} (~${pg}g)`, g: pg }];
+        } else {
+          const uEl = document.getElementById('cf-unit-g');
+          const ug = uEl ? parseNum(uEl.value) : NaN;
+          if (Number.isFinite(ug) && ug >= 1 && ug <= MAX_FOOD_GRAMS) {
+            entry.units = [{ ru: '1 шт', en: '1 pc', shortRu: 'шт', shortEn: 'pc', g: round1(ug), step: 1, quick: [1, 2, 3, 4, 5] }];
+          }
         }
         entry = sanitizeCustomFoods([entry])[0] || entry;
         state.customFoods.unshift(entry); saveState(); closeModal(); if (onCreated) onCreated(entry);
@@ -2071,10 +2319,17 @@
   function getLatestWeight() { const keys = Object.keys(state.weights).filter(k => isValidW(state.weights[k])).sort(); return keys.length ? state.weights[keys[keys.length - 1]] : null; }
   function getYesterdayWeight(dateStr) { const keys = Object.keys(state.weights).filter(k => k < dateStr && isValidW(state.weights[k])).sort(); return keys.length ? state.weights[keys[keys.length - 1]] : null; }
 
+  function prevDayISO(dateStr) {
+    const d = new Date(dateStr + 'T12:00:00');
+    d.setDate(d.getDate() - 1);
+    return todayISO(d);
+  }
+
   function renderMealBlock(dateStr, mealKey, dayData) {
     const t = T(), items = dayData.items.filter(x => x.meal === mealKey);
     const subKcal = items.reduce((s, it) => s + calcEntryMacros(it).kcal, 0);
     const mTime = (dayData.mealTimes && dayData.mealTimes[mealKey]) || nowTimeStr();
+    const yItems = items.length === 0 ? getDayData(prevDayISO(dateStr)).items.filter(x => x.meal === mealKey) : [];
     return `
       <div class="card meal-card">
         <div class="meal-head">
@@ -2088,7 +2343,10 @@
               </div>
             </div>
           </div>
-          <button class="meal-add-btn" data-add-meal="${mealKey}" title="${esc(t.add)}">+</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            ${yItems.length > 0 ? `<button type="button" class="meal-copy-btn" data-copy-prev="${mealKey}">↺ ${esc(t.copyYesterday)} (${yItems.length})</button>` : ''}
+            <button class="meal-add-btn" data-add-meal="${mealKey}" title="${esc(t.add)}">+</button>
+          </div>
         </div>
         ${items.length ? `<div class="food-list">${items.map(it => {
           const m = calcEntryMacros(it);
@@ -2111,6 +2369,28 @@
   function bindMealHandlers(container, dateStr, onChanged) {
     container.querySelectorAll('[data-meal-time]').forEach(inp => { inp.onchange = () => { ensureDay(dateStr).mealTimes[inp.getAttribute('data-meal-time')] = inp.value; saveState(); }; });
     container.querySelectorAll('[data-add-meal]').forEach(btn => { btn.onclick = () => openFoodPicker(dateStr, btn.getAttribute('data-add-meal'), onChanged); });
+    container.querySelectorAll('[data-copy-prev]').forEach(btn => {
+      btn.onclick = () => {
+        const mk = btn.getAttribute('data-copy-prev');
+        const yItems = getDayData(prevDayISO(dateStr)).items.filter(x => x.meal === mk);
+        if (!yItems.length) return;
+        const day = ensureDay(dateStr);
+        const addedUids = [];
+        yItems.forEach(it => {
+          const nu = uid();
+          addedUids.push(nu);
+          day.items.push({ ...it, uid: nu });
+        });
+        saveState(true);
+        if (onChanged) onChanged();
+        showToast(`${T().copiedMealToast} (${addedUids.length})`, () => {
+          const d = ensureDay(dateStr);
+          d.items = d.items.filter(x => !addedUids.includes(x.uid));
+          saveState(true);
+          if (onChanged) onChanged();
+        });
+      };
+    });
     container.querySelectorAll('[data-del-uid]').forEach(btn => {
       btn.onclick = e => { e.stopPropagation(); deleteFoodWithUndo(dateStr, btn.getAttribute('data-del-uid'), onChanged); };
     });
@@ -3057,6 +3337,12 @@
     const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
     if (capApp && capApp.addListener) capApp.addListener('appStateChange', st => { if (st && st.isActive === false && nativeWritePending) writeNativeBackupNow(); });
   } catch {}
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const modal = document.getElementById('modal-root');
+      if (modal && !modal.classList.contains('hidden')) closeModal();
+    }
+  });
   window.addEventListener('resize', () => { if (state.activeTab === 'progress') { drawWeightChart(); drawNutritionChart(); } });
   window.__CheckSaveDebug = { Core, calcTargets, getDayStatus, deleteFoodWithUndo, openInfoModal };
 

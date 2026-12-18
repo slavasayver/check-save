@@ -24,7 +24,7 @@ Built by an indie developer (**slavasayver**) while losing weight and getting ti
 - **100% Offline & Private:** Zero servers, zero ads, zero analytics SDKs, and **no `INTERNET` permission** in `AndroidManifest.xml`. All food logs, weight history, and transformation photos stay locally on your device (`localStorage`, `IndexedDB`, and local Android backups).
 - **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%`, all capped at `-600 kcal/day`) with **18+ adult-only deficit protection** and safety floors (`1200 kcal` F / `1500 kcal` M).
 - **Protein Priority (`1.6–2.2 g/kg`):** Protects lean muscle during a cut and keeps you full, with optional target-weight basis for high BMI and built-in `(i)` explainers.
-- **606+ Built-In Foods & Dishes:** 489 exact ingredients (raw & cooked) + 117 dishes with portion sizes, custom food creator, Favorites, and Recent history.
+- **606+ Built-In Foods & Dishes with Household Units:** 489 exact ingredients (342 with instant **piece / egg size / slice / cup / tbsp / scoop / pack** counters + live gram conversion!) and 117 dishes with portions, smart token search, 1-tap **"Copy yesterday"** for empty meals, custom food creator (with optional unit weight), Favorites, and Recent history.
 - **7-Day Weight Trend & Calendar:** Rolling 7-day moving average chart to filter out daily water fluctuations, plus a color-coded calendar with Gold Stars (`★`) for hitting protein targets.
 - **Before / After Photo Transformation:** Local Start / 50% / Final photo slots with an interactive comparison slider.
 - **Bilingual & Dual-Theme:** Instant `EN / RU` and `Light / Dark` switching.

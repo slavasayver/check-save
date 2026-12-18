@@ -195,3 +195,63 @@ test('database.js integrity: no duplicate IDs, valid finite non-negative macros 
     }
   }
 });
+
+test('portions.js integrity: zero orphan IDs, valid weights, steps & quick counts', () => {
+  const { FOOD_UNITS, attachFoodUnits } = require('../www/portions.js');
+  const idSet = new Set(FOOD_DB.map(x => x.id));
+  const keys = Object.keys(FOOD_UNITS);
+  assert.ok(keys.length >= 300, `expected >= 300 mapped foods, got ${keys.length}`);
+  for (const id of keys) {
+    assert.ok(idSet.has(id), `orphan ID in portions.js: ${id}`);
+    const list = FOOD_UNITS[id];
+    assert.ok(Array.isArray(list) && list.length > 0, `empty units for ${id}`);
+    for (const u of list) {
+      assert.ok(u.ru && u.en && u.shortRu && u.shortEn, `missing unit labels on ${id}`);
+      assert.ok(typeof u.g === 'number' && Number.isFinite(u.g) && u.g > 0 && u.g <= 2000, `bad unit grams on ${id}: ${u.g}`);
+      assert.ok(typeof u.step === 'number' && u.step > 0, `bad unit step on ${id}`);
+      assert.ok(Array.isArray(u.quick) && u.quick.length > 0, `bad quick list on ${id}`);
+    }
+  }
+  const copy = FOOD_DB.map(x => ({ ...x }));
+  attachFoodUnits(copy, FOOD_UNITS);
+  const egg = copy.find(x => x.id === 'egg_boiled');
+  assert.ok(egg && Array.isArray(egg.units) && egg.units[0].g === 55);
+});
+
+test('smart search: normalizes ё->е, matches multi-word reversed queries and ranks prefixes first', () => {
+  const beet = { id: 'beet_raw', ru: 'Свёкла (сырая)', en: 'Beetroot (raw)', units: [{ g: 130 }] };
+  const chicken = { id: 'chicken_breast_boiled', ru: 'Куриная грудка (вареная)', en: 'Chicken breast (boiled)', units: [{ g: 140 }] };
+  assert.equal(Core.matchesFoodQuery(beet, 'свекла'), true);
+  assert.equal(Core.matchesFoodQuery(chicken, 'вареная куриная'), true);
+  assert.equal(Core.matchesFoodQuery(chicken, 'курица вар'), true);
+  assert.equal(Core.matchesFoodQuery(chicken, 'boiled chicken'), true);
+  assert.equal(Core.matchesFoodQuery(chicken, 'яйцо'), false);
+  const sExact = Core.scoreFoodMatch(beet, 'свекла', 'ru', false, -1);
+  const sMid = Core.scoreFoodMatch({ id: 'x', ru: 'Салат со свеклой', en: 'Salad', units: [] }, 'свекла', 'ru', false, -1);
+  assert.ok(sExact > sMid, 'prefix match should outrank mid-string match');
+});
+
+test('unit label & approx conversion formatting', () => {
+  const eggU = { ru: '1 шт (С1)', en: '1 egg (M)', shortRu: 'шт', shortEn: 'pc', g: 55 };
+  assert.equal(Core.formatUnitLabel(3, eggU, 'ru'), '3 шт (~165 г)');
+  assert.equal(Core.formatUnitLabel(2, eggU, 'en'), '2 pc (~110 g)');
+  assert.equal(Core.formatApproxUnits(165, eggU, 'ru'), '3 шт');
+  const oilU = { ru: 'ст. л.', en: 'tbsp', shortRu: 'ст. л.', shortEn: 'tbsp', g: 14 };
+  assert.equal(Core.formatUnitLabel(1.5, oilU, 'ru'), '1.5 ст. л. (~21 г)');
+});
+
+test('sanitizeCustomFoods preserves valid custom units and drops invalid ones', () => {
+  const cleaned = Core.sanitizeCustomFoods([
+    {
+      id: 'c_bar', mode: 'exact', ru: 'Батончик', en: 'Bar', kcal: 350, p: 30, f: 12, c: 25,
+      units: [{ ru: '1 шт', en: '1 pc', shortRu: 'шт', shortEn: 'pc', g: 60, step: 1, quick: [1, 2, 3] }]
+    },
+    {
+      id: 'c_bad_u', mode: 'exact', ru: 'Плохой', en: 'Bad', kcal: 100, p: 1, f: 1, c: 1,
+      units: [{ g: -10 }, { g: Infinity }]
+    }
+  ]);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].units[0].g, 60);
+  assert.equal(cleaned[1].units, undefined);
+});

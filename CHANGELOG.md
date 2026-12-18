@@ -1,6 +1,16 @@
 # Changelog
 
-## v1.0.4 (2026-12-19)
+## v1.0.5 (2026-12-19)
+### Food Picking & Everyday UX
+- Added **`www/portions.js`** with realistic household units for **342 / 489 exact foods** (eggs S/M/L, egg whites/yolks, cottage cheese packs, milk/kefir cups, sour cream/oils/sauces tbsp/tsp, bread/cheese/meat slices, protein scoops & bars, fruit/veg pieces, nuts handfuls, canned fish, cooked garnishes, drinks).
+- Upgraded food detail modal with **unit / piece mode switcher** (e.g. `1 шт (С1) · 55 г` / `1 шт (С0) · 65 г` / `Граммы`), tactile `− [ N ] +` stepper, quick-count chips (`1, 2, 3, 4, 5` or `½, 1, 1.5, 2`), live formula (`3 × 55 г = 165 г`), and approximate unit hint when typing grams directly.
+- Upgraded search list cards to display unit weight & calories right inline (`1 шт ≈ 55 г · 86 ккал` + `100г: 157`).
+- Replaced naive substring search with token-based search normalizing `ё → е` and ranking exact/prefix/favorites/recent matches first.
+- Added optional **`1 pc / serving (g)`** field to custom food creator so custom items also get piece steppers.
+- Added 1-tap **«Как вчера» / "Copy yesterday"** button (with Undo toast) on empty meal slots when yesterday had logged items.
+- Fixed dish portion chip highlight not clearing when tapping `+50g`/`0g`; added desktop `Escape` key modal close.
+
+## v1.0.3 (2026-12-18)
 ### Security
 - Fixed `img[src]` XSS vector in photo comparison modal and progress thumbnails via strict `safeImageUrl()` whitelist (`data:image/(jpeg|jpg|png|webp|gif);base64,...`) and `esc()`.
 - Hardened JSON backup import & auto-recovery with 15 MB size limit, prototype-pollution filtering (`__proto__`, `constructor`, `prototype`), strict schema validation for `profile`, `weights`, `days`, `customFoods`, `favorites`, `recent`, and `photos`.
@@ -21,9 +31,6 @@
 - Added zero-dependency test suite `tests/core.test.js` (`node --test`) and static security/branding check `tests/check-static.js`.
 - Updated GitHub Actions workflow to run `npm test` and `npm run check` before APK builds and generate `SHA256SUMS.txt`.
 - Updated `package.json` (`main: "www/database.js"`, description, test scripts) and linked live web app / Itch.io in READMEs.
-
-## v1.0.3 (2026-12-18)
-- Updated Telegram link to `t.me/slavasayver`, refreshed JSON-LD Person/Organization metadata, and bumped version.
 
 ## v1.0.2
 - Smoother intro animation, safe-area status bar handling, and version bump.

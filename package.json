@@ -1,6 +1,6 @@
 {
   "name": "check-save",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "main": "www/database.js",
   "scripts": {
     "test": "node --test tests/core.test.js",

@@ -180,6 +180,28 @@
         }
         if (portions.length) entry.portions = portions;
       }
+      if (mode === 'exact' && Array.isArray(f.units)) {
+        const units = [];
+        for (const u of f.units.slice(0, 6)) {
+          if (!u || typeof u !== 'object') continue;
+          const g = parseNum(u.g);
+          if (!Number.isFinite(g) || g <= 0 || g > MAX_FOOD_GRAMS) continue;
+          const step = finiteOr(u.step, 1);
+          const quick = Array.isArray(u.quick)
+            ? u.quick.map(parseNum).filter(n => Number.isFinite(n) && n > 0 && n <= 100).slice(0, 6)
+            : [1, 2, 3, 4, 5];
+          units.push({
+            ru: cleanText(u.ru, 40, '1 шт'),
+            en: cleanText(u.en, 40, '1 pc'),
+            shortRu: cleanText(u.shortRu, 16, 'шт'),
+            shortEn: cleanText(u.shortEn, 16, 'pc'),
+            g: round1(g),
+            step: (step > 0 && step <= 10) ? step : 1,
+            quick: quick.length ? quick : [1, 2, 3, 4, 5]
+          });
+        }
+        if (units.length) entry.units = units;
+      }
       out.push(entry);
     }
     return out;
@@ -408,7 +430,100 @@
     return { avgKcal: cnt ? Math.round(kSum / cnt) : 0, avgProt: cnt ? Math.round(pSum / cnt) : 0, daysLogged: cnt };
   }
 
+
+  function normalizeSearch(s) {
+    return String(s == null ? '' : s)
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/[,;()\/]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  const RU_SYNONYM_GROUPS = [
+    ['курица', 'курицы', 'куриную', 'куриное', 'куриная', 'куриные', 'курин', 'курочка', 'chicken'],
+    ['яйца', 'яйцо', 'яиц', 'яичко', 'egg', 'eggs'],
+    ['говядина', 'говяж', 'говяжь', 'beef'],
+    ['свинина', 'свиной', 'свиная', 'свиные', 'свин', 'pork'],
+    ['индейка', 'индейки', 'индюш', 'turkey'],
+    ['помидор', 'помидоры', 'томат', 'томаты', 'черри', 'tomato'],
+    ['огурец', 'огурцы', 'cucumber'],
+    ['яблоко', 'яблоки', 'apple'],
+    ['банан', 'бананы', 'banana'],
+    ['греча', 'гречка', 'гречнев', 'buckwheat'],
+    ['картошка', 'картофель', 'картош', 'potato'],
+    ['семга', 'лосось', 'salmon'],
+    ['суши', 'ролл', 'роллы', 'sushi', 'roll'],
+    ['прот', 'протеин', 'сывороточн', 'whey', 'protein'],
+    ['масло', 'оливк', 'olive'],
+    ['хлеб', 'батон', 'bread'],
+    ['какао', 'шоколад', 'chocolate']
+  ];
+
+  function expandQueryToken(tok) {
+    const out = [tok];
+    for (const grp of RU_SYNONYM_GROUPS) {
+      if (grp.some(w => tok === w || (tok.length >= 4 && w.startsWith(tok)))) {
+        for (const w of grp) if (!out.includes(w)) out.push(w);
+      }
+    }
+    return out;
+  }
+
+  function matchesFoodQuery(item, rawQuery) {
+    const q = normalizeSearch(rawQuery);
+    if (!q) return true;
+    const hay = normalizeSearch(`${item && item.ru || ''} ${item && item.en || ''}`);
+    const tokens = q.split(' ').filter(Boolean);
+    return tokens.every(tok => expandQueryToken(tok).some(alt => hay.includes(alt)));
+  }
+
+  function scoreFoodMatch(item, rawQuery, lang = 'ru', isFav = false, recentIdx = -1) {
+    let score = 0;
+    const q = normalizeSearch(rawQuery);
+    const primary = normalizeSearch(lang === 'ru' ? (item.ru || item.en) : (item.en || item.ru));
+    if (q) {
+      if (primary === q) score += 100;
+      else if (primary.startsWith(q)) score += 60;
+      else if (primary.includes(q)) score += 30;
+      const firstTok = q.split(' ')[0];
+      if (firstTok && primary.startsWith(firstTok)) score += 20;
+    }
+    if (isFav) score += 12;
+    if (recentIdx >= 0) score += Math.max(1, 10 - Math.min(recentIdx, 9));
+    if (Array.isArray(item.units) && item.units.length > 0) score += 2;
+    return score;
+  }
+
+  function formatCountNum(n) {
+    const rounded = Math.round(Number(n) * 100) / 100;
+    if (!Number.isFinite(rounded)) return '0';
+    return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/\.0+$/, '');
+  }
+
+  function formatUnitLabel(count, unit, lang = 'ru') {
+    if (!unit) return '';
+    const cStr = formatCountNum(count);
+    const short = lang === 'ru' ? (unit.shortRu || unit.ru || 'шт') : (unit.shortEn || unit.en || 'pc');
+    const g = Math.max(1, Math.round(Number(count) * Number(unit.g)));
+    const gUnit = lang === 'ru' ? 'г' : 'g';
+    return `${cStr} ${short} (~${g} ${gUnit})`;
+  }
+
+  function formatApproxUnits(grams, unit, lang = 'ru') {
+    if (!unit || !(unit.g > 0) || !(grams > 0)) return '';
+    const cnt = Math.round((Number(grams) / Number(unit.g)) * 10) / 10;
+    const short = lang === 'ru' ? (unit.shortRu || unit.ru || 'шт') : (unit.shortEn || unit.en || 'pc');
+    return `${formatCountNum(cnt)} ${short}`;
+  }
+
   return {
+    normalizeSearch,
+    matchesFoodQuery,
+    scoreFoodMatch,
+    formatCountNum,
+    formatUnitLabel,
+    formatApproxUnits,
     ALLOWED_MEALS,
     ALLOWED_PHOTO_SLOTS,
     ALLOWED_CHART_SCALES,
