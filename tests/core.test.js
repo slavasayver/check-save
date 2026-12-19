@@ -122,7 +122,7 @@ test('mergeState & sanitizers: blocks prototype pollution and invalid backup pay
   assert.equal(merged.theme, 'light');
   assert.equal(merged.profile.age, 18);
   assert.equal(merged.profile.height, 240);
-  assert.equal(merged.profile.currentWeight, 82.5);
+  assert.equal(merged.profile.currentWeight, 82.45);
   assert.equal(merged.profile.deficitPct, 0);
   assert.equal(merged.profile.proteinPerKg, 2.2);
   assert.deepEqual(Object.keys(merged.weights), ['2026-12-01']);
@@ -173,7 +173,7 @@ test('computeWeightSeries: rolling 7-day average handles missing days accurately
   assert.equal(series.length, 4);
   assert.equal(series[0].avg7, 84.0);
   assert.equal(series[1].avg7, 83.0); // (84 + 82) / 2
-  assert.equal(series[2].avg7, 82.3); // (84 + 82 + 81) / 3
+  assert.equal(series[2].avg7, 82.33); // (84 + 82 + 81) / 3
   assert.equal(series[3].avg7, 80.5); // only Dec 7 & Dec 12 within 7-day window
 });
 
@@ -318,4 +318,17 @@ test('sanitizeCustomFoods preserves recipe ingredients cleanly', () => {
   }]);
   assert.equal(cleaned[0].ingredients.length, 1);
   assert.equal(cleaned[0].ingredients[0].grams, 165);
+});
+
+test('round2 & fmtW preserve smart-scale 0.01 kg precision (e.g. 77.65 kg)', () => {
+  assert.equal(Core.round2(77.65), 77.65);
+  assert.equal(Core.fmtW(77.65), '77.65');
+  assert.equal(Core.fmtW(77.70), '77.7');
+  assert.equal(Core.fmtW(78.00), '78');
+  const w = Core.sanitizeWeights({ '2026-12-19': '77,65', '2026-12-18': 79.0 });
+  assert.equal(w['2026-12-19'], 77.65);
+  assert.equal(w['2026-12-18'], 79);
+  const s = Core.computeWeightSeries(w, 'all');
+  assert.equal(s[1].w, 77.65);
+  assert.equal(s[1].avg7, 78.33); // (79 + 77.65) / 2 = 78.325 -> 78.33
 });

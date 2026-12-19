@@ -44,6 +44,14 @@
     const v = parseNum(n);
     return Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
   };
+  const round2 = n => {
+    const v = parseNum(n);
+    return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
+  };
+  const fmtW = n => {
+    const v = round2(n);
+    return Number.isInteger(v) ? String(v) : String(v);
+  };
   const fmtInt = n => Math.round(Number.isFinite(Number(n)) ? Number(n) : 0)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -77,7 +85,7 @@
       if (!isSafeKey(k) || !isValidDateISO(k)) continue;
       const num = parseNum(v);
       if (Number.isFinite(num) && num >= 25 && num <= 350) {
-        out[k] = round1(num);
+        out[k] = round2(num);
       }
     }
     return out;
@@ -257,7 +265,7 @@
       out[slot] = {
         id: slot,
         dataUrl: safeUrl,
-        weight: (Number.isFinite(w) && w >= 25 && w <= 350) ? round1(w) : 0,
+        weight: (Number.isFinite(w) && w >= 25 && w <= 350) ? round2(w) : 0,
         date: isValidDateISO(p.date) ? p.date : todayISO(),
         savedAt: Math.max(0, Math.round(finiteOr(p.savedAt, Date.now())))
       };
@@ -270,9 +278,9 @@
     const sex = p.sex === 'F' ? 'F' : (p.sex === 'M' ? 'M' : baseProfile.sex);
     const age = Math.round(clamp(finiteOr(p.age, baseProfile.age), 18, 120));
     const height = Math.round(clamp(finiteOr(p.height, baseProfile.height), 120, 240));
-    const startWeight = round1(clamp(finiteOr(p.startWeight, baseProfile.startWeight), 25, 350));
-    const currentWeight = round1(clamp(finiteOr(p.currentWeight, baseProfile.currentWeight), 25, 350));
-    const targetWeight = round1(clamp(finiteOr(p.targetWeight, baseProfile.targetWeight), 25, 350));
+    const startWeight = round2(clamp(finiteOr(p.startWeight, baseProfile.startWeight), 25, 350));
+    const currentWeight = round2(clamp(finiteOr(p.currentWeight, baseProfile.currentWeight), 25, 350));
+    const targetWeight = round2(clamp(finiteOr(p.targetWeight, baseProfile.targetWeight), 25, 350));
     const pal = clamp(finiteOr(p.pal, baseProfile.pal), 1.1, 2.5);
     const rawDef = parseNum(p.deficitPct);
     const deficitPct = Number.isFinite(rawDef) ? clamp(rawDef, 0, 35) : baseProfile.deficitPct;
@@ -440,7 +448,7 @@
         if (entries[j].ts >= cutoff) { sum += entries[j].w; cnt++; }
         else break;
       }
-      pt.avg7 = round1(sum / cnt);
+      pt.avg7 = round2(sum / cnt);
     });
     if (scale === 'all') return entries;
     const daysBack = Math.max(1, Number(scale) || 30);
@@ -626,6 +634,8 @@
     finiteOr,
     clamp,
     round1,
+    round2,
+    fmtW,
     fmtInt,
     esc,
     isSafeKey,

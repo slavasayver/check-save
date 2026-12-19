@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.1.1 (2026-12-19)
+### Bug Fixes (Real Phone Dogfooding)
+- **Undo toast mobile overflow:** constrained `#toast` to `max-width: calc(100vw - 24px)`, added single-line ellipsis truncation on `.toast-msg`, `flex-shrink: 0` on the Undo button, and shortened long food names in delete toasts so the Undo button never leaves the screen.
+- **«Как вчера» card layout:** moved the `↺ Как вчера (N)` chip into `.meal-meta-row` and replaced redundant wrapped `"Нет записей"` text so empty meal cards stay single-line and clean on narrow Android screens.
+- **Exact `0.01 kg` weight precision:** replaced `round1` with `round2` across weight storage, profile, charts, deltas, and inputs (`step="0.01"`, widened `.weigh-inp` to `64px`) so smart-scale weights like `77.65 kg` are preserved instead of rounded to `77.7 kg`.
+- **Per-item timestamps for Snacks (`Перекусы`):** removed the single shared header time picker for snacks, defaulted new snacks to the current time (`nowTimeStr()`), sorted logged snacks chronologically, and displayed each snack's individual `HH:MM` timestamp on its row.
+- Added `<link rel="icon" type="image/png" href="icons/icon-192.png">` to eliminate `/favicon.ico` 404 console noise.
+- Bumped PWA Service Worker cache to `check-save-v1.1.1`.
+
 ## v1.1.0 (2026-12-19)
 ### Major UX & Offline PWA Upgrade
 - **Installable Offline PWA (`www/manifest.webmanifest`, `www/sw.js`, `www/icons/*`):** iOS Safari & desktop/Android browsers now cache the full app shell and fonts for true airplane-mode offline usage (Service Worker skipped inside native Capacitor APK).
