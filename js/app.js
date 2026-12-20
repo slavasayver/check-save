@@ -1,4 +1,4 @@
-// Check Save v1.2.0 — Application Bootstrap & Coordinator
+// Check Save v1.2.1 — Application Bootstrap & Coordinator
 (function () {
   'use strict';
 
@@ -130,7 +130,8 @@
     uid,
     T: () => I18N[A.state.lang] || I18N.ru,
     calcTargets: (prof = A.state.profile) => Core.calcTargets(prof),
-    mergeState: loaded => Core.mergeState(loaded, defaultState()),
+    getReservedFoodIds: () => new Set(Array.isArray(window.FOOD_DB) ? window.FOOD_DB.map(f => f && f.id).filter(Boolean) : []),
+    mergeState: loaded => Core.mergeState(loaded, defaultState(), A.getReservedFoodIds()),
     resetInMemoryState: () => {
       A.state = defaultState();
       A.photos = {};
@@ -145,20 +146,19 @@
     }),
     saveState: (silentToast = false, immediateNative = false) => {
       const { lsOk, idbOkPromise } = storage.saveState(A.state, immediateNative);
-      if (!lsOk) {
-        idbOkPromise.then(idbOk => {
-          if (!idbOk && !lsWarnedOnce) {
-            lsWarnedOnce = true;
-            A.showToast(
-              A.state.lang === 'ru'
-                ? 'Не удалось сохранить данные (недостаточно памяти). Сделайте экспорт JSON.'
-                : 'Storage quota exceeded. Please export a JSON backup.',
-              null,
-              4800
-            );
-          }
-        });
-      }
+      idbOkPromise.then(idbOk => {
+        if (!idbOk) storage.logWarn('idbSaveState', lsOk ? 'IndexedDB write failed (localStorage OK)' : 'Both localStorage and IndexedDB writes failed');
+        if (!lsOk && !idbOk && !lsWarnedOnce) {
+          lsWarnedOnce = true;
+          A.showToast(
+            A.state.lang === 'ru'
+              ? 'Не удалось сохранить данные (недостаточно памяти). Сделайте экспорт JSON.'
+              : 'Storage quota exceeded. Please export a JSON backup.',
+            null,
+            4800
+          );
+        }
+      });
       A.flashStatusSaved(!silentToast);
     },
     drawWeightChart: () => Charts.drawWeightChart({
@@ -193,17 +193,16 @@
     if (!cap || !cap.Plugins || !cap.Plugins.StatusBar) return;
     const isDark = A.state.theme === 'dark';
     const bg = isDark ? '#0D0F14' : '#F6F7FA';
-    try {
-      cap.Plugins.StatusBar.setOverlaysWebView({ overlay: true });
-    } catch (err) {
-      storage.logWarn('statusBarOverlay', err);
-    }
-    try {
-      cap.Plugins.StatusBar.setBackgroundColor({ color: bg });
-      cap.Plugins.StatusBar.setStyle({ style: isDark ? 'DARK' : 'LIGHT' });
-    } catch (err) {
-      storage.logWarn('statusBarStyle', err);
-    }
+    const callSafe = (fn, arg, tag) => {
+      try {
+        if (typeof fn === 'function') Promise.resolve(fn(arg)).catch(err => storage.logWarn(tag, err));
+      } catch (err) {
+        storage.logWarn(tag, err);
+      }
+    };
+    callSafe(cap.Plugins.StatusBar.setOverlaysWebView, { overlay: true }, 'statusBarOverlay');
+    callSafe(cap.Plugins.StatusBar.setBackgroundColor, { color: bg }, 'statusBarBg');
+    callSafe(cap.Plugins.StatusBar.setStyle, { style: isDark ? 'DARK' : 'LIGHT' }, 'statusBarStyle');
   }
 
   function applyTheme() {
@@ -221,9 +220,18 @@
     document.getElementById('hdr-title').textContent = activeName;
     document.getElementById('hdr-status').textContent = t.hdrSubDefault;
     document.documentElement.lang = A.state.lang === 'en' ? 'en' : 'ru';
-    document.getElementById('hdr-lang-btn').textContent = A.state.lang.toUpperCase();
-    document.getElementById('hdr-theme-btn').innerHTML = A.state.theme === 'dark' ? ICONS.sun(15) : ICONS.moon(15);
-    document.getElementById('hdr-save-btn').innerHTML = ICONS.save(14);
+    const langBtn = document.getElementById('hdr-lang-btn');
+    langBtn.textContent = A.state.lang.toUpperCase();
+    langBtn.title = t.langLabel;
+    langBtn.setAttribute('aria-label', `${t.langLabel}: ${A.state.lang.toUpperCase()}`);
+    const themeBtn = document.getElementById('hdr-theme-btn');
+    themeBtn.innerHTML = A.state.theme === 'dark' ? ICONS.sun(15) : ICONS.moon(15);
+    themeBtn.title = t.themeLabel;
+    themeBtn.setAttribute('aria-label', `${t.themeLabel}: ${A.state.theme === 'dark' ? t.themeLight : t.themeDark}`);
+    const saveBtn = document.getElementById('hdr-save-btn');
+    saveBtn.innerHTML = ICONS.save(14);
+    saveBtn.title = t.save;
+    saveBtn.setAttribute('aria-label', t.saveFull);
 
     const nav = document.getElementById('bottom-nav');
     nav.innerHTML = `
@@ -295,8 +303,14 @@
     try {
       cap.Plugins.App.addListener('backButton', () => {
         const modal = document.getElementById('modal-root');
-        if (!modal.classList.contains('hidden')) {
+        if (modal && !modal.classList.contains('hidden')) {
           A.closeModal();
+          return;
+        }
+        const obOverlay = document.getElementById('onboarding-overlay');
+        if (obOverlay && !obOverlay.classList.contains('hidden')) {
+          const obBack = document.getElementById('ob-back');
+          if (obBack) obBack.click();
           return;
         }
         if (A.state.activeTab !== 'today') {
@@ -342,14 +356,22 @@
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       const modal = document.getElementById('modal-root');
-      if (modal && !modal.classList.contains('hidden')) A.closeModal();
+      if (modal && !modal.classList.contains('hidden')) { A.closeModal(); return; }
+      const obOverlay = document.getElementById('onboarding-overlay');
+      if (obOverlay && !obOverlay.classList.contains('hidden')) {
+        const obBack = document.getElementById('ob-back');
+        if (obBack) obBack.click();
+      }
     }
   });
+  let resizeRaf = null;
   window.addEventListener('resize', () => {
-    if (A.state.activeTab === 'progress') {
+    if (A.state.activeTab !== 'progress' || resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = null;
       A.drawWeightChart();
       A.drawNutritionChart();
-    }
+    });
   });
 
   (async function boot() {
@@ -371,7 +393,27 @@
     }
     const isNativeCap = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
     if (!isNativeCap && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('sw.js').catch(err => storage.logWarn('swRegister', err));
+      navigator.serviceWorker.register('sw.js')
+        .then(reg => {
+          if (reg && typeof reg.addEventListener === 'function') {
+            reg.addEventListener('updatefound', () => {
+              const nw = reg.installing;
+              if (!nw || typeof nw.addEventListener !== 'function') return;
+              nw.addEventListener('statechange', () => {
+                if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                  A.showToast(
+                    A.state.lang === 'ru'
+                      ? 'Доступно обновление приложения — перезагрузите страницу.'
+                      : 'App update ready — reload to apply.',
+                    null,
+                    4000
+                  );
+                }
+              });
+            });
+          }
+        })
+        .catch(err => storage.logWarn('swRegister', err));
     }
   })();
 })();

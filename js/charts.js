@@ -146,10 +146,16 @@
     ctx.fill();
     ctx.stroke();
 
-    // X-axis date ticks
+    // X-axis date ticks (skip middle tick when too close in pixels to avoid overlap)
     ctx.fillStyle = colMuted;
     ctx.font = '500 10.5px "Golos Text", sans-serif';
-    const xTicks = [...new Set([0, Math.floor(lastIdx / 2), lastIdx])];
+    const xStart = xAt(0), xEnd = xAt(lastIdx);
+    const midIdx = Math.floor(lastIdx / 2);
+    const xTicks = [0];
+    if (midIdx > 0 && midIdx < lastIdx && (xAt(midIdx) - xStart >= 46) && (xEnd - xAt(midIdx) >= 46)) {
+      xTicks.push(midIdx);
+    }
+    if (lastIdx > 0 && (xEnd - xStart >= 40)) xTicks.push(lastIdx);
     xTicks.forEach((idx, pos) => {
       ctx.textAlign = pos === 0 ? 'left' : (pos === xTicks.length - 1 ? 'right' : 'center');
       ctx.fillText(series[idx].date.slice(5), xAt(idx), cssH - 6);
@@ -167,8 +173,11 @@
         tooltipEl.classList.remove('hidden');
         tooltipEl.innerHTML = `<div class="semibold" style="color:${colText};">${esc(pt.date)}: ${esc(pt.w)} ${esc(t.kg)}</div><div class="small" style="color:${colProt};">${esc(t.avg7Line)}: ${esc(pt.avg7)} ${esc(t.kg)}</div>`;
       };
+      const hideTip = () => tooltipEl.classList.add('hidden');
       canvas.onpointerdown = e => handlePointer(e.clientX);
       canvas.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
+      canvas.onpointerleave = hideTip;
+      canvas.onpointercancel = hideTip;
     }
   }
 
@@ -206,14 +215,15 @@
       const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
       days7.push({ iso, label: `${pad2(d.getDate())}`, info: getDayStatus(iso, targets) });
     }
-    const maxK = Math.max(targets.targetKcal * 1.15, ...days7.map(x => x.info.sum.kcal), 1500);
+    const safeTargetKcal = (targets && Number.isFinite(targets.targetKcal) && targets.targetKcal > 0) ? targets.targetKcal : 2000;
+    const maxK = Math.max(safeTargetKcal * 1.15, ...days7.map(x => x.info.sum.kcal), 1500);
     const padL = 10, padR = 10, padT = 18, padB = 22;
     const plotW = cssW - padL - padR;
     const plotH = cssH - padT - padB;
     const slotW = plotW / 7;
     const barW = Math.min(24, slotW * 0.56);
 
-    const yTarget = padT + (1 - targets.targetKcal / maxK) * plotH;
+    const yTarget = padT + (1 - safeTargetKcal / maxK) * plotH;
     ctx.save();
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle = colLine;
@@ -255,8 +265,11 @@
         tooltipEl.classList.remove('hidden');
         tooltipEl.innerHTML = `<span class="semibold" style="color:${colText};">${esc(d.iso.slice(5))}: ${esc(d.info.sum.kcal)} ${esc(t.kcal)}</span> · <span style="color:var(--protein);font-weight:600;">${esc(t.pShort)} ${esc(d.info.sum.p)}${esc(t.g)}</span>`;
       };
+      const hideTip = () => tooltipEl.classList.add('hidden');
       canvas.onpointerdown = e => handlePointer(e.clientX);
       canvas.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
+      canvas.onpointerleave = hideTip;
+      canvas.onpointercancel = hideTip;
     }
   }
 

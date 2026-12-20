@@ -3,7 +3,7 @@
   'use strict';
   root.CheckSaveModules = root.CheckSaveModules || {};
   root.CheckSaveModules.modals = function (A) {
-    const { T, ICONS, Core, esc, safeImageUrl, round2, clamp, todayISO, calcTargets, fmtInt, logWarn } = A;
+    const { T, ICONS, esc, safeImageUrl, round2, clamp, todayISO, calcTargets, fmtInt } = A;
 
   let toastTimer = null, statusTimer = null;
   function showToast(msg, undoCb = null, customMs = null) {
@@ -33,17 +33,51 @@
   }
 
 
-  function openModal(html, center = false) {
-    const root = document.getElementById('modal-root');
-    root.className = 'modal-backdrop' + (center ? ' center' : '');
-    root.innerHTML = `<div class="modal-sheet">${html}</div>`;
-    root.onclick = e => { if (e.target === root) closeModal(); };
+  let activeModalOnClose = null;
+  let lastFocusedEl = null;
+  function getFocusable(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return [];
+    return [...container.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter(el => !el.classList || !el.classList.contains('hidden'));
   }
-  function closeModal() { const root = document.getElementById('modal-root'); root.classList.add('hidden'); root.innerHTML = ''; }
+  function openModal(html, center = false, onClose = null) {
+    const root = document.getElementById('modal-root');
+    const wasHidden = root.classList.contains('hidden');
+    if (wasHidden && document.activeElement && typeof document.activeElement.focus === 'function') {
+      lastFocusedEl = document.activeElement;
+    }
+    activeModalOnClose = typeof onClose === 'function' ? onClose : null;
+    root.className = 'modal-backdrop' + (center ? ' center' : '');
+    root.innerHTML = `<div class="modal-sheet" role="dialog" aria-modal="true">${html}</div>`;
+    root.onclick = e => { if (e.target === root) closeModal(); };
+    root.onkeydown = e => {
+      if (e.key !== 'Tab') return;
+      const sheet = root.querySelector ? root.querySelector('.modal-sheet') : null;
+      const focusables = getFocusable(sheet);
+      if (!focusables.length) return;
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+  }
+  function closeModal(skipOnClose = false) {
+    const cb = activeModalOnClose;
+    activeModalOnClose = null;
+    const prevFocus = lastFocusedEl;
+    lastFocusedEl = null;
+    const root = document.getElementById('modal-root');
+    root.classList.add('hidden');
+    root.innerHTML = '';
+    root.onkeydown = null;
+    if (!skipOnClose && cb) cb();
+    if (prevFocus && typeof prevFocus.focus === 'function' && root.classList.contains('hidden')) {
+      try { prevFocus.focus(); } catch (err) { if (A.logWarn) A.logWarn('focusRestore', err); }
+    }
+  }
   function confirmModal(message, onYes, yesLabel = null) {
     const t = T();
     openModal(`
-      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.appTitle)}</div><button class="btn btn-icon" id="cfm-x">×</button></div>
+      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.appTitle)}</div><button type="button" class="btn btn-icon" id="cfm-x" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body">
         <p style="margin:4px 0 18px;color:var(--muted);">${esc(message)}</p>
         <div class="grid-2"><button class="btn" id="cfm-no">${esc(t.cancel)}</button><button class="btn btn-danger" id="cfm-yes">${esc(yesLabel || t.confirmOk)}</button></div>
@@ -69,7 +103,7 @@
             <span class="bold">Итоговая цель на день:</span><b style="color:var(--green);">${fmtInt(tg.targetKcal)} ккал</b>
           </div>
         </div>
-        <p class="small muted" style="margin:0;">Дефицит 15–20% (или до 500–600 ккал) позволяет сжигать жир без срывов, потери энергии и замедления обмена. Безопасный минимум защищён на уровне ${prof.sex==='F'?'1 200':'1 500'} ккал.</p>
+        <p class="small muted" style="margin:0;">${tg.isMinor ? esc(t.minorLockHint) : `Дефицит 15–20% (или до 500–600 ккал) позволяет сжигать жир без срывов, потери энергии и замедления обмена. Безопасный минимум защищён на уровне ${prof.sex==='F'?'1 200':'1 500'} ккал.`}</p>
       ` : `
         <div class="sub-card" style="margin-bottom:12px;">
           <div class="row-between"><span>1. BMR (Mifflin–St Jeor):</span><b>${fmtInt(tg.bmr)} kcal</b></div>
@@ -79,7 +113,7 @@
             <span class="bold">Daily Calorie Target:</span><b style="color:var(--green);">${fmtInt(tg.targetKcal)} kcal</b>
           </div>
         </div>
-        <p class="small muted" style="margin:0;">A 15–20% deficit drives steady fat loss while protecting energy and metabolism. Protected floor: ${prof.sex==='F'?'1,200':'1,500'} kcal.</p>
+        <p class="small muted" style="margin:0;">${tg.isMinor ? esc(t.minorLockHint) : `A 15–20% deficit drives steady fat loss while protecting energy and metabolism. Protected floor: ${prof.sex==='F'?'1,200':'1,500'} kcal.`}</p>
       `;
     } else if (topic === 'protein') {
       title = t.infoProtTitle;
@@ -91,7 +125,9 @@
             <span class="bold">Цель по белку:</span><b style="color:var(--protein);">${tg.proteinG} г/день</b>
           </div>
         </div>
-        <p class="small muted" style="margin:0;">По данным спортивной нутрициологии (ISSN), <b>1.6–2.2 г/кг</b> на дефиците решают сразу 3 задачи: защищают мышцы от сгорания вместе с жиром, дольше держат сытость и тратят до ~25% своих калорий на переваривание.</p>
+        <p class="small muted" style="margin:0;">${tg.isMinor
+          ? 'В режиме поддержания (16–17 лет) белок помогает нормальному росту, восстановлению после активности и чувству сытости.'
+          : 'По данным спортивной нутрициологии (ISSN), <b>1.6–2.2 г/кг</b> на дефиците решают сразу 3 задачи: защищают мышцы от сгорания вместе с жиром, дольше держат сытость и тратят до ~25% своих калорий на переваривание.'}</p>
       ` : `
         <div class="sub-card" style="margin-bottom:12px;">
           <div class="row-between"><span>Weight basis:</span><b>${tg.pBase} kg ${prof.useTargetForProtein ? '(target)' : '(current)'}</b></div>
@@ -100,7 +136,9 @@
             <span class="bold">Daily Protein Goal:</span><b style="color:var(--protein);">${tg.proteinG} g/day</b>
           </div>
         </div>
-        <p class="small muted" style="margin:0;">Per ISSN sports nutrition research, <b>1.6–2.2 g/kg</b> during a calorie deficit preserves lean muscle mass, maximizes fullness, and has the highest thermic effect of food.</p>
+        <p class="small muted" style="margin:0;">${tg.isMinor
+          ? 'In Maintenance mode (ages 16–17), adequate protein supports normal growth, recovery, and satiety.'
+          : 'Per ISSN sports nutrition research, <b>1.6–2.2 g/kg</b> during a calorie deficit preserves lean muscle mass, maximizes fullness, and has the highest thermic effect of food.'}</p>
       `;
     } else if (topic === 'chart') {
       title = t.infoChartTitle;
@@ -121,14 +159,14 @@
       title = t.infoCalTitle;
       body = isRu ? `
         <div class="sub-card" style="display:flex;flex-direction:column;gap:8px;">
-          <div><b style="color:var(--green);">Зелёный (85%–105%)</b> — идеальное попадание в дефицит без голодания и переедания.</div>
+          <div><b style="color:var(--green);">Зелёный (85%–105%)</b> — ${tg.isMinor ? 'ровное попадание в норму поддержания (TDEE).' : 'идеальное попадание в дефицит без голодания и переедания.'}</div>
           <div><b style="color:var(--blue);">Синий (&lt;85%)</b> — слишком мало калорий (риск срыва или недобора нутриентов).</div>
           <div><b style="color:var(--red);">Красный (&gt;105%)</b> — превышение дневного лимита.</div>
           <div><b style="color:var(--gold);">Золотая звезда ★</b> — дневная норма по белку выполнена на 100%!</div>
         </div>
       ` : `
         <div class="sub-card" style="display:flex;flex-direction:column;gap:8px;">
-          <div><b style="color:var(--green);">Green (85%–105%)</b> — right in the sweet spot for healthy fat loss.</div>
+          <div><b style="color:var(--green);">Green (85%–105%)</b> — ${tg.isMinor ? 'right on target for daily maintenance (TDEE).' : 'right in the sweet spot for healthy fat loss.'}</div>
           <div><b style="color:var(--blue);">Blue (&lt;85%)</b> — under-eating (higher risk of fatigue or rebound).</div>
           <div><b style="color:var(--red);">Red (&gt;105%)</b> — above daily calorie budget.</div>
           <div><b style="color:var(--gold);">Gold Star ★</b> — 100% of your daily protein goal achieved!</div>
@@ -137,7 +175,7 @@
     }
 
     openModal(`
-      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(title)}</div><button class="btn btn-icon" id="inf-x">×</button></div>
+      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(title)}</div><button type="button" class="btn btn-icon" id="inf-x" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body">${body}<button class="btn btn-ink" id="inf-ok" style="width:100%;margin-top:16px;">${esc(t.infoGotIt)}</button></div>
     `, false);
     document.getElementById('inf-x').onclick = closeModal;
@@ -155,14 +193,19 @@
     const { stage, weightOverride } = pendingPhotoStage, cb = pendingPhotoAfterCb;
     pendingPhotoStage = null; pendingPhotoAfterCb = null;
     try {
-      const dataUrl = await A.compressImageFile(file);
+      const rawDataUrl = await A.compressImageFile(file);
+      const dataUrl = safeImageUrl(rawDataUrl);
+      if (!dataUrl) throw new Error('Compressed photo invalid or exceeds 4MB limit');
       const weight = weightOverride != null ? weightOverride : (stage === 'start' ? A.state.profile.startWeight : (A.getLatestWeight() || A.state.profile.currentWeight));
       const row = { id: stage, dataUrl, weight: round2(weight), date: todayISO(), savedAt: Date.now() };
       A.photos[stage] = row;
       await A.storage.savePhoto(row, A.photos);
       flashStatusSaved(true); A.renderAll();
       if (typeof cb === 'function') cb(row);
-    } catch { showToast(T().photoErr); }
+    } catch (err) {
+      if (A.logWarn) A.logWarn('photoUpload', err);
+      showToast(T().photoErr);
+    }
   });
 
   function checkWeightMilestones(newWeight) {
@@ -183,7 +226,7 @@
     const title = isStart ? t.photoPromptStartTitle : (isMid ? t.photoPromptMidTitle : t.photoPromptFinalTitle);
     const text = isStart ? t.photoPromptStartText : (isMid ? t.photoPromptMidText : t.photoPromptFinalText);
     openModal(`
-      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(title)}</div><button class="btn btn-icon" id="ms-close-x">×</button></div>
+      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(title)}</div><button type="button" class="btn btn-icon" id="ms-close-x" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body" style="text-align:center;">
         <div style="width:56px;height:56px;border-radius:16px;background:var(--surface);margin:6px auto 14px;display:flex;align-items:center;justify-content:center;">${ICONS.camera(26)}</div>
         <p style="margin:0 0 18px;color:var(--muted);">${esc(text)}</p>
@@ -206,7 +249,7 @@
   function openAskCompareModal() {
     const t = T();
     openModal(`
-      <div class="modal-head"><div class="bold" style="font-size:16px;">★ ${esc(t.photoAskCompareTitle)}</div><button class="btn btn-icon" id="ask-x">×</button></div>
+      <div class="modal-head"><div class="bold" style="font-size:16px;">★ ${esc(t.photoAskCompareTitle)}</div><button type="button" class="btn btn-icon" id="ask-x" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body" style="text-align:center;">
         <p style="font-size:16px;font-weight:600;margin:8px 0 18px;">${esc(t.photoAskCompareText)}</p>
         <div style="display:flex;flex-direction:column;gap:8px;">
@@ -220,14 +263,16 @@
   }
 
   function openComparisonModal() {
-    const t = T(), st = A.calcJourneyStats(), sign = st.lost >= 0 ? '-' : '+';
-    const bannerTxt = A.state.lang === 'ru' ? `${sign}${Math.abs(st.lost)} кг за ${st.days} дн.` : `${sign}${Math.abs(st.lost)} kg in ${st.days} days`;
+    const t = T(), st = A.calcJourneyStats(), tg = calcTargets(), sign = st.lost >= 0 ? '-' : '+';
+    const bannerTxt = tg.isMinor
+      ? (A.state.lang === 'ru' ? `Δ ${Math.abs(st.lost)} кг · ${st.days} дн.` : `Δ ${Math.abs(st.lost)} kg · ${st.days} days`)
+      : (A.state.lang === 'ru' ? `${sign}${Math.abs(st.lost)} кг за ${st.days} дн.` : `${sign}${Math.abs(st.lost)} kg in ${st.days} days`);
     let viewMode = 'collage', leftKey = 'start', rightKey = A.photos.final ? 'final' : (A.photos.mid ? 'mid' : 'start'), sliderPct = 50;
     const renderInside = () => {
       const stageCard = (key, label) => {
         const p = A.photos[key];
         return `
-          <div class="photo-slot" data-upload-stage="${key}">
+          <div class="photo-slot" role="button" tabindex="0" data-upload-stage="${key}">
             <div class="small semibold">${esc(label)}</div>
             <div class="photo-thumb-box">${(p && safeImageUrl(p.dataUrl)) ? `<img src="${esc(safeImageUrl(p.dataUrl))}" alt="${esc(label)}">` : `<div class="muted small">${ICONS.camera(20)}</div>`}</div>
             ${p ? `<div class="bold">${p.weight} ${esc(t.kg)}</div><div class="small muted">${esc(p.date)}</div>` : `<div class="small muted">${esc(t.addOrReplace)}</div>`}
@@ -238,10 +283,16 @@
         bodyContent = `
           <div class="photo-slots-3" style="margin-top:12px;">${stageCard('start', t.stageStart)}${stageCard('mid', t.stageMid)}${stageCard('final', t.stageFinal)}</div>
           <div class="grid-3" style="margin-top:12px;">
-            <button class="btn btn-sm" data-upload-stage="start">${esc(t.stageStart)}</button>
-            <button class="btn btn-sm" data-upload-stage="mid">${esc(t.stageMid)}</button>
-            <button class="btn btn-sm" data-upload-stage="final">${esc(t.stageFinal)}</button>
-          </div>`;
+            <button type="button" class="btn btn-sm" data-upload-stage="start">${esc(t.stageStart)}</button>
+            <button type="button" class="btn btn-sm" data-upload-stage="mid">${esc(t.stageMid)}</button>
+            <button type="button" class="btn btn-sm" data-upload-stage="final">${esc(t.stageFinal)}</button>
+          </div>
+          ${(A.photos.start || A.photos.mid || A.photos.final) ? `
+          <div class="grid-3" style="margin-top:6px;">
+            ${['start', 'mid', 'final'].map(k => A.photos[k]
+              ? `<button type="button" class="btn btn-sm btn-danger" data-del-photo="${k}">${esc(t.delete)}</button>`
+              : `<span></span>`).join('')}
+          </div>` : ''}`;
       } else {
         const pL = A.photos[leftKey], pR = A.photos[rightKey];
         bodyContent = `
@@ -267,7 +318,7 @@
           ` : `<div class="sub-card muted" style="text-align:center;padding:24px;">${esc(t.noPhoto)} — ${esc(t.addOrReplace)}</div>`}`;
       }
       openModal(`
-        <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.journeyBannerTitle)}</div><button class="btn btn-icon" id="cmp-close">×</button></div>
+        <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.journeyBannerTitle)}</div><button type="button" class="btn btn-icon" id="cmp-close" aria-label="${esc(t.cancel)}">×</button></div>
         <div class="modal-body">
           <div class="sub-card" style="text-align:center;margin-bottom:12px;">
             <div style="font-size:20px;font-weight:800;color:var(--green);">${esc(bannerTxt)}</div>
@@ -282,7 +333,24 @@
       document.getElementById('cmp-close').onclick = closeModal;
       document.getElementById('cmp-tab-collage').onclick = () => { viewMode = 'collage'; renderInside(); };
       document.getElementById('cmp-tab-slider').onclick = () => { viewMode = 'slider'; renderInside(); };
-      document.querySelectorAll('[data-upload-stage]').forEach(el => { el.onclick = () => triggerPhotoUpload(el.getAttribute('data-upload-stage'), null, () => renderInside()); });
+      document.querySelectorAll('[data-upload-stage]').forEach(el => {
+        const trigger = () => triggerPhotoUpload(el.getAttribute('data-upload-stage'), null, () => renderInside());
+        el.onclick = trigger;
+        el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); trigger(); } };
+      });
+      document.querySelectorAll('[data-del-photo]').forEach(btn => {
+        btn.onclick = () => {
+          const slot = btn.getAttribute('data-del-photo');
+          if (!slot || !A.photos[slot]) return;
+          const msg = A.state.lang === 'ru' ? 'Удалить это фото прогресса?' : 'Delete this progress photo?';
+          confirmModal(msg, () => {
+            delete A.photos[slot];
+            Promise.resolve(A.storage.deletePhoto ? A.storage.deletePhoto(slot, A.photos, true) : A.storage.writeNativePhotosNow(A.photos))
+              .then(() => { A.renderAll(); openComparisonModal(); showToast(t.deletedToast); })
+              .catch(err => { if (A.logWarn) A.logWarn('photoDelete', err); showToast(t.photoErr); });
+          }, t.delete);
+        };
+      });
       const lSel = document.getElementById('cmp-left-sel'), rSel = document.getElementById('cmp-right-sel');
       if (lSel) lSel.onchange = () => { leftKey = lSel.value; renderInside(); };
       if (rSel) rSel.onchange = () => { rightKey = rSel.value; renderInside(); };
@@ -294,8 +362,10 @@
           if (!rect.width) return;
           const pct = clamp(((cx - rect.left) / rect.width) * 100, 2, 98);
           sliderPct = pct;
-          document.getElementById('cmp-overlay').style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
-          document.getElementById('cmp-divider').style.left = `${pct}%`;
+          const ovEl = document.getElementById('cmp-overlay');
+          const dvEl = document.getElementById('cmp-divider');
+          if (ovEl) ovEl.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+          if (dvEl) dvEl.style.left = `${pct}%`;
         };
         stageEl.onpointerdown = e => { dragging = true; try { stageEl.setPointerCapture(e.pointerId); } catch (err) { A.logWarn("pointerCapture", err); } updatePos(e.clientX); };
         stageEl.onpointermove = e => { if (dragging) updatePos(e.clientX); };

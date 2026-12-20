@@ -1,5 +1,5 @@
-// Check Save v1.2.0 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
-const CACHE_NAME = 'check-save-v1.2.0';
+// Check Save v1.2.1 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
+const CACHE_NAME = 'check-save-v1.2.1';
 const ASSETS = [
   './',
   './index.html',
@@ -48,17 +48,24 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
+    // 4s timeout prevents hanging on flaky 2G / captive-portal Wi-Fi.
+    // Do NOT overwrite cached index.html inside an active versioned CACHE_NAME
+    // to prevent split-brain mismatches with precached JS/CSS assets.
+    event.respondWith((() => {
+      const hasAbort = typeof AbortController !== 'undefined';
+      const ctrl = hasAbort ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+      return fetch(req, ctrl ? { signal: ctrl.signal } : undefined)
         .then(res => {
-          if (res && res.ok && res.type === 'basic') {
-            const clone = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put('./index.html', clone)).catch(() => {});
-          }
-          return res;
+          if (timer) clearTimeout(timer);
+          if (res && res.ok) return res;
+          return caches.match('./index.html').then(c => c || caches.match('./') || res);
         })
-        .catch(() => caches.match('./index.html').then(c => c || caches.match('./')))
-    );
+        .catch(() => {
+          if (timer) clearTimeout(timer);
+          return caches.match('./index.html').then(c => c || caches.match('./'));
+        });
+    })());
     return;
   }
 
@@ -69,7 +76,9 @@ self.addEventListener('fetch', event => {
         .then(res => {
           if (res && res.ok && res.type === 'basic') {
             const clone = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, clone)).catch(() => {});
+            caches.open(CACHE_NAME)
+              .then(c => c.put(req, clone))
+              .catch(err => console.warn('[CheckSave SW] cache put skipped:', err));
           }
           return res;
         })

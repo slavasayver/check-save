@@ -37,11 +37,14 @@
     const warnings = [];
     let dbPromise = null;
     let idbTimedOut = false;
+    let idbRetryAfter = 0;
     let stateTimer = null;
     let photosTimer = null;
     let stateWritePending = false;
     let photosWritePending = false;
     let backupGen = 0;
+    let lastNativeStateError = null;
+    let lastNativePhotosError = null;
     let inFlightStateWrite = Promise.resolve();
     let inFlightPhotosWrite = Promise.resolve();
 
@@ -88,6 +91,7 @@
         let settled = false;
         const timer = setTimeout(() => {
           idbTimedOut = true;
+          idbRetryAfter = Date.now() + 30000;
           logWarn('idbOpenTimeout', `IndexedDB open exceeded ${timeoutMs}ms`);
           done(null);
         }, timeoutMs);
@@ -107,6 +111,7 @@
             dbPromise = null;
           } else {
             idbTimedOut = false;
+            idbRetryAfter = 0;
             db.onclose = () => { dbPromise = null; };
             db.onversionchange = () => {
               try { db.close(); } catch (err) { logWarn('idbVersionClose', err); }
@@ -138,13 +143,17 @@
       const db = await openDB();
       if (!db) return null;
       return new Promise(res => {
+        let done = false;
+        const fin = v => { if (!done) { done = true; res(v); } };
         try {
-          const r = db.transaction(store, 'readonly').objectStore(store).get(key);
-          r.onsuccess = () => res(r.result || null);
-          r.onerror = () => { logWarn('idbGetErr', r.error); res(null); };
+          const tx = db.transaction(store, 'readonly');
+          tx.onabort = () => { logWarn('idbGetAbort', tx.error || 'abort'); fin(null); };
+          const r = tx.objectStore(store).get(key);
+          r.onsuccess = () => fin(r.result || null);
+          r.onerror = () => { logWarn('idbGetErr', r.error); fin(null); };
         } catch (err) {
           logWarn('idbGetThrow', err);
-          res(null);
+          fin(null);
         }
       });
     }
@@ -153,13 +162,17 @@
       const db = await openDB();
       if (!db) return [];
       return new Promise(res => {
+        let done = false;
+        const fin = v => { if (!done) { done = true; res(v); } };
         try {
-          const r = db.transaction(store, 'readonly').objectStore(store).getAll();
-          r.onsuccess = () => res(r.result || []);
-          r.onerror = () => { logWarn('idbGetAllErr', r.error); res([]); };
+          const tx = db.transaction(store, 'readonly');
+          tx.onabort = () => { logWarn('idbGetAllAbort', tx.error || 'abort'); fin([]); };
+          const r = tx.objectStore(store).getAll();
+          r.onsuccess = () => fin(r.result || []);
+          r.onerror = () => { logWarn('idbGetAllErr', r.error); fin([]); };
         } catch (err) {
           logWarn('idbGetAllThrow', err);
-          res([]);
+          fin([]);
         }
       });
     }
@@ -168,14 +181,36 @@
       const db = await openDB();
       if (!db) return false;
       return new Promise(res => {
+        let done = false;
+        const fin = v => { if (!done) { done = true; res(v); } };
         try {
           const tx = db.transaction(store, 'readwrite');
           tx.objectStore(store).put(val);
-          tx.oncomplete = () => res(true);
-          tx.onerror = () => { logWarn('idbPutErr', tx.error); res(false); };
+          tx.oncomplete = () => fin(true);
+          tx.onerror = () => { logWarn('idbPutErr', tx.error); fin(false); };
+          tx.onabort = () => { logWarn('idbPutAbort', tx.error || 'abort'); fin(false); };
         } catch (err) {
           logWarn('idbPutThrow', err);
-          res(false);
+          fin(false);
+        }
+      });
+    }
+
+    async function idbDelete(store, key) {
+      const db = await openDB();
+      if (!db) return false;
+      return new Promise(res => {
+        let done = false;
+        const fin = v => { if (!done) { done = true; res(v); } };
+        try {
+          const tx = db.transaction(store, 'readwrite');
+          tx.objectStore(store).delete(key);
+          tx.oncomplete = () => fin(true);
+          tx.onerror = () => { logWarn('idbDeleteErr', tx.error); fin(false); };
+          tx.onabort = () => { logWarn('idbDeleteAbort', tx.error || 'abort'); fin(false); };
+        } catch (err) {
+          logWarn('idbDeleteThrow', err);
+          fin(false);
         }
       });
     }
@@ -184,14 +219,17 @@
       const db = await openDB();
       if (!db) return;
       return new Promise(res => {
+        let done = false;
+        const fin = () => { if (!done) { done = true; res(undefined); } };
         try {
           const tx = db.transaction(store, 'readwrite');
           tx.objectStore(store).clear();
-          tx.oncomplete = () => res();
-          tx.onerror = () => { logWarn('idbClearErr', tx.error); res(); };
+          tx.oncomplete = () => fin();
+          tx.onerror = () => { logWarn('idbClearErr', tx.error); fin(); };
+          tx.onabort = () => { logWarn('idbClearAbort', tx.error || 'abort'); fin(); };
         } catch (err) {
           logWarn('idbClearThrow', err);
-          res();
+          fin();
         }
       });
     }
@@ -217,7 +255,9 @@
         try {
           // App-private DATA storage only — never unencrypted in public DOCUMENTS
           await fs.writeFile({ path: STATE_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
+          lastNativeStateError = null;
         } catch (err) {
+          lastNativeStateError = String((err && err.message) || err || 'write error');
           logWarn('nativeStateWrite', err);
         }
       })();
@@ -235,7 +275,9 @@
         if (gen !== backupGen) return;
         try {
           await fs.writeFile({ path: PHOTOS_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
+          lastNativePhotosError = null;
         } catch (err) {
+          lastNativePhotosError = String((err && err.message) || err || 'write error');
           logWarn('nativePhotosWrite', err);
         }
       })();
@@ -270,12 +312,16 @@
       if (stateWritePending) {
         clearTimeout(stateTimer);
         tasks.push(writeNativeStateNow(stateObj));
+      } else {
+        tasks.push(inFlightStateWrite);
       }
       if (photosWritePending) {
         clearTimeout(photosTimer);
         tasks.push(writeNativePhotosNow(photosMap));
+      } else {
+        tasks.push(inFlightPhotosWrite);
       }
-      if (tasks.length) await Promise.allSettled(tasks);
+      await Promise.allSettled(tasks);
     }
 
     async function loadAllData(baseState) {
@@ -312,7 +358,8 @@
         lsOk = false;
         logWarn('lsWrite', err);
       }
-      const idbOkPromise = idbTimedOut
+      const skipIdb = idbTimedOut && Date.now() < idbRetryAfter;
+      const idbOkPromise = skipIdb
         ? Promise.resolve(false)
         : idbPut('appState', { id: 'main', data: stateObj, updatedAt: stateObj._updatedAt });
       scheduleNativeStateBackup(stateObj, immediateNative);
@@ -321,6 +368,12 @@
 
     async function savePhoto(photoRow, allPhotosMap, immediateNative = false) {
       const ok = await idbPut('photos', photoRow);
+      scheduleNativePhotosBackup(allPhotosMap, immediateNative);
+      return ok;
+    }
+
+    async function deletePhoto(slot, allPhotosMap, immediateNative = false) {
+      const ok = await idbDelete('photos', slot);
       scheduleNativePhotosBackup(allPhotosMap, immediateNative);
       return ok;
     }
@@ -416,6 +469,20 @@
         if (await canUseLegacyPublicDocsSilently(fs)) {
           await safeDel(LEGACY_DOC_PATH, 'DOCUMENTS');
         }
+        if (typeof fs.readdir === 'function') {
+          try {
+            const listed = await fs.readdir({ path: '', directory: 'CACHE' });
+            const entries = (listed && Array.isArray(listed.files)) ? listed.files : [];
+            for (const entry of entries) {
+              const name = typeof entry === 'string' ? entry : (entry && entry.name);
+              if (name && /^check-save-backup-.*\.json$/i.test(name)) {
+                await safeDel(name, 'CACHE');
+              }
+            }
+          } catch (err) {
+            logWarn('clearCacheBackups', err);
+          }
+        }
       }
     }
 
@@ -425,6 +492,8 @@
         backupGen,
         stateWritePending,
         photosWritePending,
+        lastNativeStateError,
+        lastNativePhotosError,
         warningCount: warnings.length,
         recentWarnings: warnings.slice(-5)
       };
@@ -440,10 +509,12 @@
       idbGet,
       idbGetAll,
       idbPut,
+      idbDelete,
       idbClear,
       loadAllData,
       saveState,
       savePhoto,
+      deletePhoto,
       writeNativePhotosNow,
       flushNativePending,
       tryReadNativeRecovery,

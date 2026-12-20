@@ -133,15 +133,15 @@
             <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${item.p}${t.g}</span>`;
         }
         return `
-          <div class="picker-item" data-pick="${esc(item.id)}">
+          <div class="picker-item" role="button" tabindex="0" data-pick="${esc(item.id)}">
             <div style="min-width:0;flex:1;">
               <div class="semibold" style="word-break:break-word;">${esc(foodName(item))}</div>
               <div class="small muted" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;">
                 ${metaHtml}
               </div>
             </div>
-            ${isCustom ? `<button type="button" class="food-del-btn" data-edit-custom="${esc(item.id)}" title="${esc(t.editCustomBtn)}">✎</button><button type="button" class="food-del-btn" data-del-custom="${esc(item.id)}" title="${esc(t.delCustomBtn)}">×</button>` : ''}
-            <button class="fav-btn ${isFav ? 'is-fav' : ''}" data-fav="${esc(item.id)}">★</button>
+            ${isCustom ? `<button type="button" class="food-del-btn" data-edit-custom="${esc(item.id)}" title="${esc(t.editCustomBtn)}" aria-label="${esc(t.editCustomBtn)}">✎</button><button type="button" class="food-del-btn" data-del-custom="${esc(item.id)}" title="${esc(t.delCustomBtn)}" aria-label="${esc(t.delCustomBtn)}">×</button>` : ''}
+            <button type="button" class="fav-btn ${isFav ? 'is-fav' : ''}" data-fav="${esc(item.id)}" aria-label="${esc(t.modeFav)}" aria-pressed="${isFav ? 'true' : 'false'}">★</button>
           </div>`;
       }).join('') + (list.length > showLimit ? `<button class="btn" id="pk-more" style="width:100%;margin-top:6px;">${esc(t.showMore)} (${list.length - showLimit})</button>` : '');
 
@@ -155,7 +155,7 @@
           const existing = (A.state.customFoods || []).find(cf => cf.id === cid);
           if (!existing) return;
           const curState = { mode, cat, query, showLimit, scrollTop: bodyEl ? bodyEl.scrollTop : 0 };
-          openCustomFoodModal(() => openFoodPicker(dateStr, mealKey, onDone, curState), existing);
+          openCustomFoodModal(() => openFoodPicker(dateStr, mealKey, onDone, curState), existing, () => openFoodPicker(dateStr, mealKey, onDone, curState));
         };
       });
       listEl.querySelectorAll('[data-del-custom]').forEach(b => {
@@ -165,13 +165,15 @@
           const idx = (A.state.customFoods || []).findIndex(cf => cf.id === cid);
           if (idx === -1) return;
           const removed = A.state.customFoods[idx];
+          const usedInRecipes = (A.state.customFoods || []).some(cf => cf.id !== cid && Array.isArray(cf.ingredients) && cf.ingredients.some(ing => ing.id === cid));
           A.state.customFoods.splice(idx, 1);
           A.state.favorites = A.state.favorites.filter(id => id !== cid);
           A.state.recent = A.state.recent.filter(id => id !== cid);
           A.saveState(true);
           renderPickerList(false);
           const nm = foodName(removed);
-          A.showToast(`${t.deletedToast}: ${nm.length > 22 ? nm.slice(0, 21).trim() + '…' : nm}`, () => {
+          const delMsg = `${t.deletedToast}: ${nm.length > 22 ? nm.slice(0, 21).trim() + '…' : nm}` + (usedInRecipes ? (A.state.lang === 'ru' ? ' (используется в рецепте)' : ' (used in a recipe)') : '');
+          A.showToast(delMsg, () => {
             A.state.customFoods.splice(Math.min(idx, A.state.customFoods.length), 0, removed);
             A.saveState(true);
             renderPickerList(false);
@@ -179,11 +181,13 @@
         };
       });
       listEl.querySelectorAll('[data-pick]').forEach(el => {
-        el.onclick = () => {
+        const pick = () => {
           const food = all.find(x => x.id === el.getAttribute('data-pick'));
           const curState = { mode, cat, query, showLimit, scrollTop: bodyEl ? bodyEl.scrollTop : 0 };
           if (food) openAddFoodDetail(dateStr, mealKey, food, onDone, null, () => openFoodPicker(dateStr, mealKey, onDone, curState));
         };
+        el.onclick = pick;
+        el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
       });
       const more = document.getElementById('pk-more');
       if (more) more.onclick = () => { showLimit += 100; renderPickerList(false); };
@@ -194,7 +198,7 @@
         <div class="bold" style="font-size:17px;">${esc(t.meals[mealKey])}</div>
         <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
           <button class="btn btn-sm btn-ink" id="pk-custom-btn">${esc(t.addCustom)}</button>
-          <button class="btn btn-icon" id="pk-close" style="margin-left:4px;">×</button>
+          <button type="button" class="btn btn-icon" id="pk-close" aria-label="${esc(t.cancel)}" style="margin-left:4px;">×</button>
         </div>
       </div>
       <div style="padding:12px 18px 8px;border-bottom:1px solid var(--hairline);display:flex;flex-direction:column;gap:8px;flex-shrink:0;background:var(--card);">
@@ -215,7 +219,12 @@
 
     document.getElementById('pk-close').onclick = A.closeModal;
     document.getElementById('pk-custom-btn').onclick = () => {
-      openCustomFoodModal(created => openFoodPicker(dateStr, mealKey, onDone, { mode: (created && created.mode) || 'all', cat: 'all', query: '', showLimit: 70, scrollTop: 0 }));
+      const backState = { mode, cat, query, showLimit, scrollTop: document.getElementById('pk-body') ? document.getElementById('pk-body').scrollTop : 0 };
+      openCustomFoodModal(
+        created => openFoodPicker(dateStr, mealKey, onDone, { mode: (created && created.mode) || 'all', cat: 'all', query: '', showLimit: 70, scrollTop: 0 }),
+        null,
+        () => openFoodPicker(dateStr, mealKey, onDone, backState)
+      );
     };
     const searchEl = document.getElementById('pk-search');
     searchEl.oninput = () => { query = searchEl.value; showLimit = 70; renderPickerList(false); };
@@ -267,15 +276,21 @@
     if (existingEntry && hasUnits) {
       const pTxt = (existingEntry.portionRu || existingEntry.portionEn || existingEntry.portionLabel || '');
       let matched = -1;
-      for (let i = 0; i < units.length; i++) {
-        const u = units[i];
-        const mCnt = pTxt.match(/^([0-9]+(?:\.[0-9]+)?)/);
-        if (mCnt && (pTxt.includes(u.shortRu) || pTxt.includes(u.shortEn))) {
-          const estG = Math.round(Number(mCnt[1]) * u.g);
-          if (Math.abs(estG - existingEntry.grams) <= Math.max(2, u.g * 0.08)) {
-            matched = i;
-            unitCount = Number(mCnt[1]);
-            break;
+      const mCnt = pTxt.match(/^([0-9]+(?:[.,][0-9]+)?)\s+(.+?)\s*(?:\(|$)/);
+      if (mCnt) {
+        const parsedCnt = Number(mCnt[1].replace(',', '.'));
+        const unitToken = mCnt[2].trim().toLowerCase();
+        for (let i = 0; i < units.length; i++) {
+          const u = units[i];
+          const sr = String(u.shortRu || '').trim().toLowerCase();
+          const se = String(u.shortEn || '').trim().toLowerCase();
+          if ((sr && unitToken === sr) || (se && unitToken === se)) {
+            const estG = Math.round(parsedCnt * u.g);
+            if (Math.abs(estG - existingEntry.grams) <= Math.max(2, u.g * 0.08)) {
+              matched = i;
+              unitCount = parsedCnt;
+              break;
+            }
           }
         }
       }
@@ -305,10 +320,10 @@
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${modeChips}</div>
           <div class="unit-stepper-row">
             <div class="unit-stepper">
-              <button type="button" class="unit-step-btn" id="fd-u-minus">−</button>
-              <input type="number" inputmode="decimal" step="${u.step || 1}" min="0.25" max="100" class="unit-step-inp" id="fd-u-count" value="${formatCountNum(unitCount)}" />
+              <button type="button" class="unit-step-btn" id="fd-u-minus" aria-label="−${formatCountNum(u.step || 1)} ${esc(uShort)}">−</button>
+              <input type="number" inputmode="decimal" step="${u.step || 1}" min="0.25" max="100" class="unit-step-inp" id="fd-u-count" value="${formatCountNum(unitCount)}" aria-label="${esc(uShort)}" />
               <span class="unit-step-unit">${esc(uShort)}</span>
-              <button type="button" class="unit-step-btn" id="fd-u-plus">+</button>
+              <button type="button" class="unit-step-btn" id="fd-u-plus" aria-label="+${formatCountNum(u.step || 1)} ${esc(uShort)}">+</button>
             </div>
             <div class="unit-hint" id="fd-u-formula" style="margin:0;"></div>
           </div>
@@ -331,10 +346,10 @@
     A.openModal(`
       <div class="modal-head">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          ${onBack ? `<button class="btn btn-icon" id="fd-back">←</button>` : ``}
+          ${onBack ? `<button type="button" class="btn btn-icon" id="fd-back" aria-label="${esc(t.obBack)}">←</button>` : ``}
           <div class="bold" style="font-size:15.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(foodName(food))}</div>
         </div>
-        <button class="btn btn-icon" id="fd-close">×</button>
+        <button type="button" class="btn btn-icon" id="fd-close" aria-label="${esc(t.cancel)}">×</button>
       </div>
       <div class="modal-body">
         <div id="fd-controls-wrap">
@@ -547,41 +562,45 @@
     updatePrev();
   }
 
-  function openCustomFoodModal(onCreated, existingFood = null) {
+  function openCustomFoodModal(onCreated, existingFood = null, onBack = null) {
     const t = T(), isRu = A.state.lang === 'ru';
     const isEdit = Boolean(existingFood && existingFood.id);
     const allFoodsCache = getAllFoods();
-    const isRecipeEdit = isEdit && Array.isArray(existingFood.ingredients) && existingFood.ingredients.length >= 2;
+    const isRecipeEdit = isEdit && Array.isArray(existingFood.ingredients) && existingFood.ingredients.length >= 1;
     let cMode = isRecipeEdit ? 'recipe' : (isEdit ? (existingFood.mode === 'dish' ? 'dish' : 'exact') : 'exact');
     const firstPortion = isEdit && Array.isArray(existingFood.portions) && existingFood.portions[0];
     const secondPortion = isEdit && Array.isArray(existingFood.portions) && existingFood.portions[1];
     const firstUnit = isEdit && Array.isArray(existingFood.units) && existingFood.units[0];
+    const stripPortionSuffix = s => String(s || '').replace(/\s*\(~\d+(?:[.,]\d+)?\s*(?:г|g)\)\s*$/i, '').trim();
     const restoredRcpItems = isRecipeEdit ? existingFood.ingredients.map(ing => {
       const ref = allFoodsCache.find(x => x.id === ing.id);
+      const hasSnap = ing.kcal100 != null || ing.p100 != null || ing.f100 != null || ing.c100 != null;
       return {
         id: ing.id,
         ru: (ref && ref.ru) || ing.ru,
         en: (ref && ref.en) || ing.en,
         grams: ing.grams,
-        kcal100: ref ? ref.kcal : 0,
-        p100: ref ? ref.p : 0,
-        f100: ref ? ref.f : 0,
-        c100: ref ? ref.c : 0
+        kcal100: ref ? ref.kcal : (hasSnap ? finiteOr(ing.kcal100, 0) : 0),
+        p100: ref ? ref.p : (hasSnap ? finiteOr(ing.p100, 0) : 0),
+        f100: ref ? ref.f : (hasSnap ? finiteOr(ing.f100, 0) : 0),
+        c100: ref ? ref.c : (hasSnap ? finiteOr(ing.c100, 0) : 0),
+        missingRef: !ref && !hasSnap
       };
     }) : [];
     const restoredCookedG = isRecipeEdit ? String((secondPortion && secondPortion.g) || (firstPortion && firstPortion.g) || '') : '';
     const restoredServings = (isRecipeEdit && secondPortion && firstPortion && firstPortion.g > 0)
       ? String(Math.max(1, Math.min(20, Math.round(secondPortion.g / firstPortion.g))))
       : '1';
+    const rawFirstPname = firstPortion ? stripPortionSuffix(isRu ? firstPortion.ru : firstPortion.en) : '';
     const draft = isEdit ? {
       ru: existingFood.ru || '', en: existingFood.en || '',
-      pname: firstPortion ? (isRu ? firstPortion.ru : firstPortion.en) : (isRu ? '1 порция' : '1 serving'),
+      pname: rawFirstPname || (isRu ? '1 порция' : '1 serving'),
       pgrams: firstPortion ? String(firstPortion.g) : '100',
       unitG: firstUnit ? String(firstUnit.g) : '',
-      kcal: firstPortion ? String(Math.round(existingFood.kcal * firstPortion.g / 100)) : String(existingFood.kcal),
-      p: firstPortion ? String(round1(existingFood.p * firstPortion.g / 100)) : String(existingFood.p),
-      f: firstPortion ? String(round1(existingFood.f * firstPortion.g / 100)) : String(existingFood.f),
-      c: firstPortion ? String(round1(existingFood.c * firstPortion.g / 100)) : String(existingFood.c),
+      kcal: (cMode === 'dish' && firstPortion) ? String(Math.round(existingFood.kcal * firstPortion.g / 100)) : String(existingFood.kcal),
+      p: (cMode === 'dish' && firstPortion) ? String(round1(existingFood.p * firstPortion.g / 100)) : String(existingFood.p),
+      f: (cMode === 'dish' && firstPortion) ? String(round1(existingFood.f * firstPortion.g / 100)) : String(existingFood.f),
+      c: (cMode === 'dish' && firstPortion) ? String(round1(existingFood.c * firstPortion.g / 100)) : String(existingFood.c),
       rcpQuery: '', rcpCookedG: restoredCookedG, rcpServings: restoredServings, rcpItems: restoredRcpItems
     } : {
       ru: '', en: '', pname: isRu ? '1 порция' : '1 serving', pgrams: '250', unitG: '',
@@ -609,7 +628,7 @@
       if (cMode === 'recipe') {
         const rm = computeRecipeMacros(draft.rcpItems, draft.rcpCookedG);
         const srv = Math.max(1, Math.round(clamp(finiteOr(draft.rcpServings, 1), 1, 20)));
-        const oneSrvG = rm.finalGrams > 0 ? Math.max(10, Math.round(rm.finalGrams / srv)) : 0;
+        const oneSrvG = rm.finalGrams > 0 ? Math.max(1, Math.round(rm.finalGrams / srv)) : 0;
         bodyFields = `
           <div class="form-row" style="margin-bottom:8px;">
             <label>${esc(t.rcpAddIng)}</label>
@@ -620,12 +639,12 @@
             ${draft.rcpItems.map((it, idx) => `
               <div class="rcp-row">
                 <div style="min-width:0;flex:1;">
-                  <div class="semibold small" style="word-break:break-word;">${esc(isRu ? it.ru : it.en)}</div>
+                  <div class="semibold small" style="word-break:break-word;">${esc(isRu ? it.ru : it.en)}${it.missingRef ? ` <span class="rcp-warn-pill">${isRu ? 'удалён' : 'deleted'}</span>` : ''}</div>
                   <div class="small muted">${Math.round(it.kcal100 * it.grams / 100)} ${t.kcal} · ${t.pShort} ${round1(it.p100 * it.grams / 100)}${t.g}</div>
                 </div>
-                <input type="number" min="1" max="5000" step="1" class="input" style="width:74px;padding:6px 8px;text-align:center;" data-rcp-g="${idx}" value="${it.grams}" />
+                <input type="number" min="1" max="5000" step="1" class="input" style="width:74px;padding:6px 8px;text-align:center;" data-rcp-g="${idx}" value="${it.grams}" aria-label="${esc(isRu ? it.ru : it.en)} (${t.g})" />
                 <span class="small muted">${t.g}</span>
-                <button type="button" class="food-del-btn" data-rcp-del="${idx}">×</button>
+                <button type="button" class="food-del-btn" data-rcp-del="${idx}" aria-label="${esc(t.delete)}">×</button>
               </div>`).join('')}
           </div>
           <div class="grid-2" style="margin-bottom:10px;">
@@ -651,7 +670,7 @@
           </div>`;
       }
       A.openModal(`
-        <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.customTitle)}</div><button class="btn btn-icon" id="cf-x">×</button></div>
+        <div class="modal-head"><div style="display:flex;align-items:center;gap:8px;min-width:0;">${onBack ? `<button type="button" class="btn btn-icon" id="cf-back" aria-label="${esc(t.obBack)}">←</button>` : ''}<div class="bold" style="font-size:16px;">${esc(t.customTitle)}</div></div><button type="button" class="btn btn-icon" id="cf-x" aria-label="${esc(t.cancel)}">×</button></div>
         <div class="modal-body">
           <div class="${(isEdit && !isRecipeEdit) ? 'grid-2' : 'grid-3'}" style="margin-bottom:12px;">
             <button type="button" class="chip ${cMode==='exact'?'active':''}" id="cf-m-exact" style="justify-content:center;">${esc(t.customModeExact)}</button>
@@ -664,9 +683,40 @@
         </div>`, false);
 
       document.getElementById('cf-x').onclick = A.closeModal;
-      document.getElementById('cf-m-exact').onclick = () => { saveDraft(); cMode = 'exact'; renderCustom(); };
-      document.getElementById('cf-m-dish').onclick = () => { saveDraft(); cMode = 'dish'; renderCustom(); };
-      const rcpTabBtn = document.getElementById('cf-m-recipe'); if (rcpTabBtn) rcpTabBtn.onclick = () => { saveDraft(); cMode = 'recipe'; renderCustom(); };
+      const cfBack = document.getElementById('cf-back');
+      if (cfBack && onBack) cfBack.onclick = onBack;
+      const switchMode = nextMode => {
+        if (nextMode === cMode) return;
+        saveDraft();
+        if (cMode === 'dish' && nextMode === 'exact') {
+          const pg = clamp(finiteOr(draft.pgrams, 100), 10, MAX_FOOD_GRAMS);
+          const mult = 100 / pg;
+          draft.kcal = String(Math.round(clamp(finiteOr(draft.kcal, 0) * mult, 0, MAX_KCAL_PER_100G)));
+          draft.p = String(round1(clamp(finiteOr(draft.p, 0) * mult, 0, MAX_MACRO_PER_100G)));
+          draft.f = String(round1(clamp(finiteOr(draft.f, 0) * mult, 0, MAX_MACRO_PER_100G)));
+          draft.c = String(round1(clamp(finiteOr(draft.c, 0) * mult, 0, MAX_MACRO_PER_100G)));
+        } else if (cMode === 'exact' && nextMode === 'dish') {
+          const pg = clamp(finiteOr(draft.pgrams, 100), 10, MAX_FOOD_GRAMS);
+          const mult = pg / 100;
+          draft.kcal = String(Math.round(finiteOr(draft.kcal, 0) * mult));
+          draft.p = String(round1(finiteOr(draft.p, 0) * mult));
+          draft.f = String(round1(finiteOr(draft.f, 0) * mult));
+          draft.c = String(round1(finiteOr(draft.c, 0) * mult));
+        } else if (cMode === 'recipe' && (nextMode === 'exact' || nextMode === 'dish')) {
+          const rm = computeRecipeMacros(draft.rcpItems, draft.rcpCookedG);
+          const pg = clamp(finiteOr(draft.pgrams, rm.finalGrams || 100), 10, MAX_FOOD_GRAMS);
+          const mult = nextMode === 'dish' ? (pg / 100) : 1;
+          draft.kcal = String(Math.round(rm.per100.kcal * mult));
+          draft.p = String(round1(rm.per100.p * mult));
+          draft.f = String(round1(rm.per100.f * mult));
+          draft.c = String(round1(rm.per100.c * mult));
+        }
+        cMode = nextMode;
+        renderCustom();
+      };
+      document.getElementById('cf-m-exact').onclick = () => switchMode('exact');
+      document.getElementById('cf-m-dish').onclick = () => switchMode('dish');
+      const rcpTabBtn = document.getElementById('cf-m-recipe'); if (rcpTabBtn) rcpTabBtn.onclick = () => switchMode('recipe');
 
       if (cMode === 'recipe') {
         const srch = document.getElementById('rcp-search');
@@ -708,7 +758,10 @@
         document.querySelectorAll('[data-rcp-g]').forEach(inp => {
           inp.oninput = () => {
             const idx = Number(inp.getAttribute('data-rcp-g'));
-            if (draft.rcpItems[idx]) draft.rcpItems[idx].grams = Math.max(1, Math.round(finiteOr(inp.value, 1)));
+            const parsed = parseNum(inp.value);
+            if (draft.rcpItems[idx] && Number.isFinite(parsed) && parsed > 0) {
+              draft.rcpItems[idx].grams = Math.min(5000, Math.max(1, Math.round(parsed)));
+            }
           };
           inp.onchange = () => { saveDraft(); renderCustom(); };
         });
@@ -726,16 +779,21 @@
           const rm = computeRecipeMacros(draft.rcpItems, draft.rcpCookedG);
           if (!(rm.finalGrams >= 10)) { A.showToast(t.gramsErr); return; }
           const srv = Math.max(1, Math.round(clamp(finiteOr(draft.rcpServings, 1), 1, 20)));
-          const oneSrvG = Math.max(10, Math.round(rm.finalGrams / srv));
+          const oneSrvG = Math.max(1, Math.round(rm.finalGrams / srv));
           const portions = [{ ru: `1 порция (~${oneSrvG}г)`, en: `1 serving (~${oneSrvG}g)`, g: oneSrvG }];
           if (srv > 1) portions.push({ ru: `Весь рецепт (~${rm.finalGrams}г)`, en: `Whole recipe (~${rm.finalGrams}g)`, g: rm.finalGrams });
           entry = {
-            id: isEdit ? existingFood.id : ('custom_' + uid()), cat: 'main', mode: 'dish',
+            id: isEdit ? existingFood.id : ('custom_' + uid()),
+            cat: (isEdit && existingFood.cat) ? existingFood.cat : 'main',
+            mode: 'dish',
             ru: ru || en || (isRu ? 'Мой рецепт' : 'My recipe'),
             en: en || ru || 'My recipe',
             kcal: rm.per100.kcal, p: rm.per100.p, f: rm.per100.f, c: rm.per100.c,
             portions,
-            ingredients: draft.rcpItems.map(x => ({ id: x.id, ru: x.ru, en: x.en, grams: x.grams }))
+            ingredients: draft.rcpItems.map(x => ({
+              id: x.id, ru: x.ru, en: x.en, grams: x.grams,
+              kcal100: x.kcal100, p100: x.p100, f100: x.f100, c100: x.c100
+            }))
           };
         } else {
           const kcal = clamp(finiteOr(draft.kcal, 0), 0, 10000);
@@ -743,7 +801,9 @@
           const f = clamp(finiteOr(draft.f, 0), 0, 2000);
           const c = clamp(finiteOr(draft.c, 0), 0, 2000);
           entry = {
-            id: isEdit ? existingFood.id : ('custom_' + uid()), cat: cMode === 'dish' ? 'main' : 'extras', mode: cMode,
+            id: isEdit ? existingFood.id : ('custom_' + uid()),
+            cat: (isEdit && existingFood.cat) ? existingFood.cat : (cMode === 'dish' ? 'main' : 'extras'),
+            mode: cMode,
             ru: ru || en || (isRu ? 'Свой продукт' : 'Custom food'), en: en || ru || 'Custom food',
             kcal: Math.round(clamp(kcal, 0, MAX_KCAL_PER_100G)),
             p: round1(clamp(p, 0, MAX_MACRO_PER_100G)),
@@ -752,7 +812,7 @@
           };
           if (cMode === 'dish') {
             const pg = Math.round(clamp(finiteOr(draft.pgrams, 250), 10, MAX_FOOD_GRAMS));
-            const pLbl = draft.pname.trim() || `${pg}${t.g}`;
+            const pLbl = stripPortionSuffix(draft.pname) || `${pg}${t.g}`;
             const mult = 100 / pg;
             entry.kcal = Math.round(clamp(kcal * mult, 0, MAX_KCAL_PER_100G));
             entry.p = round1(clamp(p * mult, 0, MAX_MACRO_PER_100G));
@@ -762,11 +822,17 @@
           } else {
             const ug = parseNum(draft.unitG);
             if (Number.isFinite(ug) && ug >= 1 && ug <= MAX_FOOD_GRAMS) {
-              entry.units = [{ ru: '1 шт', en: '1 pc', shortRu: 'шт', shortEn: 'pc', g: round1(ug), step: 1, quick: [1, 2, 3, 4, 5] }];
+              const prevU = isEdit && Array.isArray(existingFood.units) && existingFood.units[0];
+              entry.units = [prevU
+                ? { ...prevU, g: round1(ug) }
+                : { ru: '1 шт', en: '1 pc', shortRu: 'шт', shortEn: 'pc', g: round1(ug), step: 1, quick: [1, 2, 3, 4, 5] }];
             }
           }
         }
-        entry = sanitizeCustomFoods([entry])[0] || entry;
+        const reserved = (typeof A.getReservedFoodIds === 'function') ? A.getReservedFoodIds() : null;
+        const sanitized = sanitizeCustomFoods([entry], reserved)[0];
+        if (!sanitized) { A.showToast(t.gramsErr); return; }
+        entry = sanitized;
         if (isEdit) {
           const eIdx = A.state.customFoods.findIndex(cf => cf.id === existingFood.id);
           if (eIdx >= 0) A.state.customFoods[eIdx] = entry;
