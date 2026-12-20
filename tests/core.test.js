@@ -502,3 +502,22 @@ test('v1.2.2 regression: sanitizeProfile explicit invalid age fails closed & san
   const uids = d['2026-12-01'].items.map(x => x.uid);
   assert.equal(new Set(uids).size, 3, 'duplicate UIDs within a day must be deduplicated');
 });
+
+test('v1.2.4 audit regression: sanitizeDays keeps newest 5000 days, extreme BJU preserves fat/carbs, sparse pace returns null', () => {
+  const bigDays = {};
+  for (let i = 0; i < 5005; i++) {
+    const dt = new Date(Date.UTC(2010, 0, 1 + i));
+    const iso = dt.toISOString().slice(0, 10);
+    bigDays[iso] = { items: [{ meal: 'lunch', grams: 100, kcal100: 100, p100: 10, f100: 2, c100: 10 }] };
+  }
+  const san = Core.sanitizeDays(bigDays);
+  assert.equal(Object.keys(san).length, Core.MAX_DAYS);
+  assert.ok(san['2023-09-14'], 'newest day must be kept when >5000 days');
+  assert.equal(san['2010-01-01'], undefined, 'oldest excess days must be trimmed first');
+
+  const ext = Core.calcTargets({ sex: 'F', age: 80, height: 140, currentWeight: 120, targetWeight: 60, pal: 1.1, deficitPct: 35, proteinPerKg: 2.2 });
+  assert.ok(ext.fatG >= 35, `fatG (${ext.fatG}) must not crash to 20g on heavy profile`);
+  assert.ok(ext.carbG > 0, `carbG (${ext.carbG}) must not crash to 0g`);
+
+  assert.equal(Core.computeWeightPace({ '2024-01-01': 90, '2026-12-20': 75 }, 70), null, 'multi-year gap must not compute fake 30-day pace');
+});

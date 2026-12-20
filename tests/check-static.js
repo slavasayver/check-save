@@ -14,8 +14,8 @@ if (!cspMatch) {
 } else {
   const csp = cspMatch[1];
   if (!csp.includes("script-src 'self'")) errors.push("CSP must enforce script-src 'self'");
-  if (csp.includes("script-src 'self' 'unsafe-inline'") || csp.includes('unsafe-eval')) {
-    errors.push('CSP must not allow unsafe-inline/unsafe-eval in script-src');
+  if (!csp.includes("style-src 'self'") || csp.includes('unsafe-inline') || csp.includes('unsafe-eval')) {
+    errors.push('CSP must enforce strict script-src/style-src without unsafe-inline/unsafe-eval');
   }
   if (!csp.includes("object-src 'none'")) errors.push("CSP must include object-src 'none'");
   if (!csp.includes("connect-src 'self'")) errors.push("CSP must include connect-src 'self'");
@@ -47,6 +47,9 @@ for (const rel of allJs) {
   }
   if (/catch\s*(?:\([^)]*\))?\s*\{\s*\}/.test(txt)) {
     errors.push(`${rel} contains silent empty catch {}`);
+  }
+  if (rel !== 'www/database.js' && rel !== 'www/portions.js' && /\bstyle\s*=\s*["']/.test(txt)) {
+    errors.push(`${rel} contains inline style="..." attribute`);
   }
   for (const m of txt.matchAll(/<img[^>]+src="([^"]*dataUrl[^"]*)"/g)) {
     if (!m[1].includes('safeImageUrl(')) {

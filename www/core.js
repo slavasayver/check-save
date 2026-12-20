@@ -25,7 +25,7 @@
   const MIN_AGE = 16;
   const ADULT_AGE = 18;
   const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
-  const MAX_PHOTO_DATA_URL_BYTES = 4 * 1024 * 1024; // 3 * 4 MB = 12 MB < MAX_BACKUP_BYTES (15 MB)
+  const MAX_PHOTO_DATA_URL_BYTES = 4 * 1024 * 1024; // 3 * 4 MB = 12 MB < MAX_BACKUP_BYTES (25 MB)
   const MAX_FOOD_GRAMS = 20000;
   const MAX_CUSTOM_FOODS = 1000;
   const MAX_DAYS = 5000;
@@ -177,7 +177,9 @@
     const out = {};
     if (!rawD || typeof rawD !== 'object' || Array.isArray(rawD)) return out;
     let dayCount = 0;
-    for (const [k, d] of Object.entries(rawD)) {
+    const dayKeys = Object.keys(rawD).sort((a, b) => b.localeCompare(a));
+    for (const k of dayKeys) {
+      const d = rawD[k];
       if (dayCount >= MAX_DAYS) break;
       if (!isSafeKey(k) || !isValidDateISO(k) || !d || typeof d !== 'object' || Array.isArray(d)) continue;
       const items = [];
@@ -424,7 +426,7 @@
     const h = clamp(Number.isFinite(rawH) && rawH > 0 ? rawH : 170, 120, 240);
     const rawAge = parseNum(p.age);
     const hasValidAge = Number.isFinite(rawAge) && rawAge > 0;
-    const isMinor = hasValidAge && Math.floor(rawAge) < ADULT_AGE;
+    const isMinor = !hasValidAge || Math.floor(rawAge) < ADULT_AGE;
     const age = clamp(hasValidAge ? Math.floor(rawAge) : 28, MIN_AGE, 120);
     const rawTw = parseNum(p.targetWeight);
     const tw = clamp(Number.isFinite(rawTw) && rawTw > 0 ? rawTw : w, 30, 350);
@@ -459,8 +461,19 @@
     const minFatG = Math.round(Math.min(w, pBase) * 0.65);
     const pctFatG = Math.round((targetKcal * 0.27) / 9);
     let fatG = Math.max(minFatG, pctFatG);
-    if (proteinG * 4 + fatG * 9 > targetKcal - 80) {
-      fatG = Math.max(20, Math.floor((targetKcal - proteinG * 4 - 80) / 9));
+    const safeFatFloor = Math.min(
+      Math.floor((targetKcal * 0.35) / 9),
+      Math.max(25, Math.round(Math.min(w, pBase) * 0.45))
+    );
+    const minCarbKcal = Math.min(120, Math.round(targetKcal * 0.1));
+    if (proteinG * 4 + fatG * 9 > targetKcal - minCarbKcal) {
+      fatG = Math.max(safeFatFloor, Math.floor((targetKcal - proteinG * 4 - minCarbKcal) / 9));
+    }
+    if (proteinG * 4 + fatG * 9 > targetKcal - minCarbKcal) {
+      proteinG = Math.max(40, Math.floor((targetKcal - fatG * 9 - minCarbKcal) / 4));
+    }
+    if (proteinG * 4 + fatG * 9 > targetKcal) {
+      fatG = Math.max(20, Math.floor((targetKcal - proteinG * 4) / 9));
     }
     if (proteinG * 4 + fatG * 9 > targetKcal) {
       proteinG = Math.max(40, Math.floor((targetKcal - fatG * 9) / 4));
@@ -654,7 +667,10 @@
 
 
   function computeWeightPace(weights, targetWeight) {
-    const series = computeWeightSeries(weights, '30');
+    const allSeries = computeWeightSeries(weights, 'all');
+    if (allSeries.length < 2) return null;
+    const cutoffTs = allSeries[allSeries.length - 1].ts - 29 * 86400000;
+    const series = allSeries.filter(e => e.ts >= cutoffTs);
     if (series.length < 2) return null;
     const first = series[0];
     const last = series[series.length - 1];

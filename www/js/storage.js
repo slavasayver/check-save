@@ -43,6 +43,7 @@
     let stateWritePending = false;
     let photosWritePending = false;
     let backupGen = 0;
+    let isResetting = false;
     let lastNativeStateError = null;
     let lastNativePhotosError = null;
     let inFlightStateWrite = Promise.resolve();
@@ -261,7 +262,7 @@
 
     function writeNativeStateNow(stateObj) {
       const fs = getNativeFs();
-      if (!fs) return Promise.resolve();
+      if (!fs || isResetting) return Promise.resolve();
       clearTimeout(stateTimer); stateTimer = null;
       stateWritePending = false;
       const gen = backupGen;
@@ -283,7 +284,7 @@
 
     function writeNativePhotosNow(photosMap) {
       const fs = getNativeFs();
-      if (!fs) return Promise.resolve();
+      if (!fs || isResetting) return Promise.resolve();
       clearTimeout(photosTimer); photosTimer = null;
       photosWritePending = false;
       const gen = backupGen;
@@ -325,6 +326,10 @@
     }
 
     async function flushNativePending(stateObj, photosMap) {
+      if (isResetting) {
+        await Promise.allSettled([inFlightStateWrite, inFlightPhotosWrite]);
+        return;
+      }
       const tasks = [];
       if (stateWritePending) {
         clearTimeout(stateTimer);
@@ -367,6 +372,7 @@
     }
 
     function saveState(stateObj, immediateNative = false) {
+      if (isResetting) return { lsOk: false, idbOkPromise: Promise.resolve(false) };
       stateObj._updatedAt = Date.now();
       let lsOk = true;
       try {
@@ -489,10 +495,12 @@
     }
 
     async function resetAll() {
-      // Increment generation synchronously BEFORE any awaits so in-flight writes cannot resurrect data
+      // Increment generation & lock writes synchronously BEFORE any awaits so concurrent writes cannot resurrect data
+      isResetting = true;
       backupGen++;
       clearTimeout(stateTimer); stateTimer = null; stateWritePending = false;
       clearTimeout(photosTimer); photosTimer = null; photosWritePending = false;
+      try {
       await Promise.allSettled([inFlightStateWrite, inFlightPhotosWrite]);
       try {
         if (ls) ls.removeItem(LS_KEY);
@@ -533,6 +541,9 @@
             logWarn('clearCacheBackups', err);
           }
         }
+      }
+      } finally {
+        isResetting = false;
       }
     }
 

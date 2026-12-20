@@ -92,4 +92,4 @@ Releases include `SHA256SUMS.txt` alongside SLSA provenance attestation.
 - **Third-Party Licenses:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-*Built by **slavasayver** · Follow updates on [slavasayver.github.io](https://slavasayver.github.io/), [Itch.io](https://slavasayver.itch.io/color-of-your-shirt), [YouTube](https://www.youtube.com/@slavasayver) & [Telegram](https://t.me/slavasayver).*
+*Built by **slavasayver** · Follow updates on [slavasayver.github.io](https://slavasayver.github.io/), [Itch.io](https://slavasayver.itch.io/check-save), [YouTube](https://www.youtube.com/@slavasayver) & [Telegram](https://t.me/slavasayver).*

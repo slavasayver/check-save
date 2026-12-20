@@ -37,7 +37,10 @@ async function installCspProbe(page) {
 
 async function enterOnboarding(page) {
   await page.goto('/');
-  await page.locator('#intro-skip-btn').click();
+  await expect(page.locator('#intro-screen')).toHaveClass(/intro-go/);
+  await expect(page.locator('#intro-skip-btn')).toHaveText(/Пропустить|Skip/i);
+  // Transient splash auto-hides at 1450ms+420ms; stability waits can miss the button window.
+  await page.locator('#intro-skip-btn').dispatchEvent('click');
   await expect(page.locator('#onboarding-overlay')).not.toHaveClass(/hidden/);
   await expect(page.locator('#ob-age')).toBeVisible();
 }
@@ -113,7 +116,7 @@ test('2. service worker activates and app reloads offline', async ({ page, conte
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('#intro-screen')).toBeVisible();
-  await page.locator('#intro-skip-btn').click();
+  await page.locator('#intro-skip-btn').dispatchEvent('click');
   await expect(page.locator('#app-shell')).toBeVisible();
   await expect(page.locator('[data-nav="today"]')).toBeVisible();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
@@ -465,4 +468,44 @@ test('8. a11y smoke: dialogs expose role/aria-modal and header/icon buttons have
       .map(el => el.id || el.className || el.outerHTML.slice(0, 100));
   });
   expect(unnamedButtons).toEqual([]);
+});
+
+test('9. food log add/undo, today weight syncs day.targets, and zero nested interactive controls', async ({ page }) => {
+  await completeOnboarding(page, 25);
+
+  await page.locator('[data-add-meal="breakfast"]').click();
+  await expect(page.locator('#pk-list')).toBeVisible();
+
+  const nestedInRoleButton = await page.evaluate(() => {
+    return [...document.querySelectorAll('[role="button"]')].filter(el => el.querySelector('button, a, input, select')).length;
+  });
+  expect(nestedInRoleButton).toBe(0);
+
+  await page.locator('#pk-search').fill('egg');
+  await page.locator('#pk-list [data-pick="egg_boiled"]').click();
+  await expect(page.locator('#fd-save')).toBeVisible();
+  await page.locator('#fd-save').click();
+  await expect(page.locator('.food-row')).toHaveCount(1);
+
+  const nestedAfterAdd = await page.evaluate(() => {
+    return [...document.querySelectorAll('[role="button"]')].filter(el => el.querySelector('button, a, input, select')).length;
+  });
+  expect(nestedAfterAdd).toBe(0);
+
+  const todayISO = await page.evaluate(() => {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  });
+  const beforeTargets = (await readStoredState(page)).days[todayISO].targets.targetKcal;
+
+  await page.locator('#w-input').fill('95');
+  await page.locator('#w-save').click();
+  const afterTargets = (await readStoredState(page)).days[todayISO].targets.targetKcal;
+  expect(afterTargets).toBeGreaterThan(beforeTargets);
+
+  await page.locator('.food-del-btn').first().click();
+  await expect(page.locator('.food-row')).toHaveCount(0);
+  await page.locator('.toast-undo-btn').click();
+  await expect(page.locator('.food-row')).toHaveCount(1);
 });

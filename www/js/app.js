@@ -1,4 +1,4 @@
-// Check Save v1.2.3 — Application Bootstrap & Coordinator
+// Check Save v1.2.4 — Application Bootstrap & Coordinator
 (function () {
   'use strict';
 
@@ -140,6 +140,7 @@
     resetInMemoryState: () => {
       A.state = defaultState();
       A.photos = {};
+      if (typeof A.hideToast === 'function') A.hideToast();
     },
     compressImageFile: file => Photos.compressImageFile(file, MAX_PHOTO_DATA_URL_BYTES, storage.logWarn),
     launchConfetti: Photos.launchConfetti,
@@ -278,13 +279,20 @@
     const logoEl = document.getElementById('intro-logo');
     logoEl.innerHTML = '<div class="intro-mark-shine"></div>' +
       '<svg width="52" height="52" viewBox="0 0 24 24" fill="none">' +
-      '<circle class="mark-ring" cx="12" cy="12" r="9.4" stroke="#FFFFFF" stroke-width="1.65" stroke-opacity="0.72"/>' +
-      '<path class="mark-tick" d="M8.1 12.25 10.9 15.05 16.05 9.15" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle class="intro-svg-ring" cx="12" cy="12" r="9.4" stroke="#FFFFFF" stroke-width="1.65" stroke-opacity="0.72"/>' +
+      '<path class="intro-svg-check" d="M8.1 12.25 10.9 15.05 16.05 9.15" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
       '</svg>';
     document.getElementById('intro-title').textContent = t.appTitle;
     document.getElementById('intro-tagline').textContent = t.tagline;
     const skipBtn = document.getElementById('intro-skip-btn');
-    skipBtn.textContent = t.skipIntro;
+    skipBtn.textContent = t.skip || 'Skip';
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      intro.classList.add('hidden');
+      onIntroDone();
+      return;
+    }
+    intro.classList.add('intro-go');
     let done = false;
     let tExit = null;
     let tHide = null;
@@ -293,14 +301,14 @@
       done = true;
       clearTimeout(tExit);
       clearTimeout(tHide);
-      intro.classList.add('is-exiting');
+      intro.classList.add('launching');
       tHide = setTimeout(() => {
         intro.classList.add('hidden');
         onIntroDone();
-      }, 280);
+      }, 420);
     };
     skipBtn.onclick = finish;
-    tExit = setTimeout(finish, 1850);
+    tExit = setTimeout(finish, 1450);
   }
 
   function initCapacitorBackButton() {

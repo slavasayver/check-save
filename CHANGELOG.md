@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.4] - 2026-12-20
+### Security, Accessibility & Reliability Patch
+- **Strict zero-inline-style CSP:** `www/index.html` now enforces `style-src 'self'` without `'unsafe-inline'`; inline `style="..."` attributes were moved to utility classes in `www/styles.css`, and static checks reject inline styles and loosened CSP.
+- **Accessibility & focus containment:** modals and onboarding set `inert`/`aria-hidden` on the app shell, focus the first control on open, restore focus on close, and trap `Tab`/`Shift+Tab`; nested interactive controls were removed from food rows and picker items; missing labels/aria-labels and chart tooltip classes were added.
+- **Intro screen & reduced motion:** intro now triggers visibility animations via `.intro-go` with a localized skip label, faster launch timing, and immediate skip when `prefers-reduced-motion: reduce` is set.
+- **Food, onboarding & targets consistency:** changing today's weight re-stamps the day's target snapshot for logged foods; gain goals default onboarding deficit to 0% while respecting manual selection; extreme calorie/macro targets preserve fat and carb floors; progress pace ignores multi-year gaps.
+- **Data & storage hardening:** `resetAll()` locks concurrent `saveState()` and `flushNativePending()` writes while clearing IndexedDB; `sanitizeDays()` keeps the newest 5000 days; profile sanitization treats missing/invalid age as minor; photo restore/import verifies IndexedDB writes and rolls back failed comparison deletion state.
+- **Service Worker & charts:** navigation serves `index.html` from the active versioned cache first, with `skipWaiting()` driven only by a `SKIP_WAITING` message; weight chart hides its tooltip and clears pointer handlers on sparse data, and touch tooltips auto-hide.
+- **Release & verification:** the release workflow builds and uploads `CheckSave.aab` alongside the APK and gates release publishing on a Playwright E2E job for `v*` tags; added regression tests for strict CSP, reset races, sanitization limits, gain-goal onboarding, food-log target sync, undo, and nested interactive controls.
+- **Version bump:** `1.2.4` (`versionCode 14`) and Service Worker cache `check-save-v1.2.4`.
+
 ## - 2026-12-20
 ### v1.2.3 — Native ActionBar removal & design polish
 - **Removed native "Check Save" ActionBar:** `MainActivity` now installs the splash screen, applies `AppTheme.NoActionBar`, and hides the support action bar; all three theme styles (light and night) explicitly disable both framework and AppCompat action bars/titles.

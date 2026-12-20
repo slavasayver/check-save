@@ -323,3 +323,47 @@ test('v1.2.2 regression: openDB honors idbRetryAfter cooldown and writeFileAtomi
   assert.equal(renames[0].to, PHOTOS_DOC_PATH);
   assert.equal(fs.files.has(`DATA:${PHOTOS_DOC_PATH}.tmp`), false);
 });
+
+test('v1.2.4 audit regression: resetAll blocks concurrent saveState and flushNativePending during idbClear', async () => {
+  const fs = makeFakeNativeFs();
+  const clearResolvers = [];
+  const slowClearIdb = {
+    open: () => {
+      const req = {};
+      setTimeout(() => {
+        req.result = {
+          objectStoreNames: { contains: () => true },
+          transaction: () => {
+            const tx = { oncomplete: null, onerror: null, onabort: null };
+            tx.objectStore = () => ({
+              clear: () => { clearResolvers.push(() => tx.oncomplete && tx.oncomplete()); return {}; },
+              put: () => { setTimeout(() => tx.oncomplete && tx.oncomplete(), 0); return {}; }
+            });
+            return tx;
+          },
+          close: () => {}
+        };
+        if (req.onsuccess) req.onsuccess();
+      }, 0);
+      return req;
+    }
+  };
+  const stMod = createStorage({
+    core: Core, localStorage: makeMemoryLS(), indexedDB: slowClearIdb,
+    navigator: { userAgent: 'Android 14' },
+    getCapacitor: () => ({ isNativePlatform: () => true, Plugins: { Filesystem: fs } }),
+    logger: silentLogger
+  });
+  const s = makeBaseState(); s.onboarded = true;
+  stMod.saveState(s, true);
+  await new Promise(r => setTimeout(r, 15));
+  const resetP = stMod.resetAll();
+  await new Promise(r => setTimeout(r, 15));
+  stMod.saveState(s, false);
+  await stMod.flushNativePending(s, {});
+  while (clearResolvers.length) clearResolvers.shift()();
+  await new Promise(r => setTimeout(r, 10));
+  while (clearResolvers.length) clearResolvers.shift()();
+  await resetP;
+  assert.equal(fs.files.has(`DATA:${STATE_DOC_PATH}`), false, 'concurrent flush during resetAll must not recreate state-backup.json');
+});

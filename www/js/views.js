@@ -30,19 +30,19 @@
       ? `${items.length} ${items.length === 1 ? 'перекус' : (items.length < 5 ? 'перекуса' : 'перекусов')}`
       : `${items.length} ${items.length === 1 ? 'snack' : 'snacks'}`;
     const metaRight = subKcal > 0
-      ? `<span class="small muted" style="white-space:nowrap;">${isSnacks ? `${esc(snacksCountLbl)} · ` : ''}${fmtInt(subKcal)} ${t.kcal}</span>`
+      ? `<span class="small muted u-s72">${isSnacks ? `${esc(snacksCountLbl)} · ` : ''}${fmtInt(subKcal)} ${t.kcal}</span>`
       : (yItems.length > 0
           ? `<button type="button" class="meal-copy-btn" data-copy-prev="${mealKey}">↺ ${esc(t.copyYesterday)} (${yItems.length})</button>`
-          : `<span class="small muted" style="white-space:nowrap;">${esc(t.emptyMeal)}</span>`);
+          : `<span class="small muted u-s72">${esc(t.emptyMeal)}</span>`);
     return `
       <div class="card meal-card">
         <div class="meal-head">
-          <div style="display:flex;align-items:center;gap:11px;min-width:0;flex:1;">
+          <div class="u-s73">
             <div class="meal-icon-pill">${ICONS.meal[mealKey](17)}</div>
-            <div style="min-width:0;flex:1;">
-              <div class="bold" style="font-size:15.5px;line-height:1.2;">${esc(t.meals[mealKey])}</div>
+            <div class="u-s27">
+              <div class="bold u-s74">${esc(t.meals[mealKey])}</div>
               <div class="meal-meta-row">
-                ${isSnacks ? '' : `<input type="time" class="meal-time-pill" data-meal-time="${mealKey}" value="${esc(mTime)}" />`}
+                ${isSnacks ? '' : `<input type="time" class="meal-time-pill" data-meal-time="${mealKey}" value="${esc(mTime)}" aria-label="${esc(t.timeLabel)}: ${esc(t.meals[mealKey])}" />`}
                 ${metaRight}
               </div>
             </div>
@@ -53,14 +53,14 @@
           const m = A.calcEntryMacros(it);
           const timeBadge = (isSnacks && it.time) ? `<span class="snack-time-badge">${esc(it.time)}</span> · ` : '';
           return `
-            <div class="food-row" role="button" tabindex="0" data-edit-uid="${esc(it.uid)}">
-              <div style="min-width:0;flex:1;">
-                <div class="semibold" style="font-size:14px;line-height:1.3;word-break:break-word;">${esc(A.foodName(it))}</div>
-                <div class="small muted" style="margin-top:2px;">${timeBadge}${it.grams} ${t.g}${A.entryPortionText(it) ? ` · ${esc(A.entryPortionText(it))}` : ''}</div>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${m.p}${t.g}</span>
-                <span class="bold" style="font-size:14px;min-width:38px;text-align:right;">${fmtInt(m.kcal)}</span>
+            <div class="food-row">
+              <button type="button" class="food-main-btn" data-edit-uid="${esc(it.uid)}">
+                <div class="semibold u-s75">${esc(A.foodName(it))}</div>
+                <div class="small muted u-s76">${timeBadge}${it.grams} ${t.g}${A.entryPortionText(it) ? ` · ${esc(A.entryPortionText(it))}` : ''}</div>
+              </button>
+              <div class="u-s77">
+                <span class="pill u-s2">${t.pShort} ${m.p}${t.g}</span>
+                <span class="bold u-s78">${fmtInt(m.kcal)}</span>
                 <button type="button" class="food-del-btn" data-del-uid="${esc(it.uid)}" title="${esc(t.delete)}" aria-label="${esc(t.delete)}">×</button>
               </div>
             </div>`;
@@ -127,7 +127,7 @@
             stroke-dashoffset="${skipAnim ? off.toFixed(1) : c.toFixed(1)}"
             data-offset="${off.toFixed(1)}" />
         </svg>
-        <div class="ring-center" style="font-size:9.5px;font-weight:700;color:var(--muted);">${Math.min(999, Math.round((val/Math.max(1,max))*100))}%</div>
+        <div class="ring-center u-s79">${Math.min(999, Math.round((val/Math.max(1,max))*100))}%</div>
       </div>`;
   }
 
@@ -153,16 +153,16 @@
     container.innerHTML = `
       <div class="card">
         <div class="hero-top">
-          <div style="min-width:0;flex:1;">
-            <div style="display:flex;align-items:center;gap:6px;">
+          <div class="u-s27">
+            <div class="u-s80">
               <span class="small muted semibold">${esc(kcalOver ? t.overToday : t.remainingToday)}</span>
               <button type="button" class="info-btn" data-info="kcal" title="${esc(t.infoKcalTitle)}" aria-label="${esc(t.infoKcalTitle)}">i</button>
             </div>
             <div class="hero-num-row">
-              <span class="hero-num" style="color:${kcalOver ? 'var(--red)' : 'var(--text)'};">${fmtInt(kcalDiff)}</span>
-              <span class="small muted semibold" style="margin-left:5px;">&nbsp;${t.kcal}</span>
+              <span class="hero-num ${kcalOver ? 'txt-red' : 'txt-text'}">${fmtInt(kcalDiff)}</span>
+              <span class="small muted semibold u-s81">&nbsp;${t.kcal}</span>
             </div>
-            <div class="small muted">${esc(t.eaten)} <b style="color:var(--text);">${fmtInt(sum.kcal)}</b> · ${esc(t.goal)} <b>${fmtInt(targets.targetKcal)}</b></div>
+            <div class="small muted">${esc(t.eaten)} <b class="u-s26">${fmtInt(sum.kcal)}</b> · ${esc(t.goal)} <b>${fmtInt(targets.targetKcal)}</b></div>
           </div>
           <div class="ring-wrap">
             <svg class="ring-svg" viewBox="0 0 96 96">
@@ -174,7 +174,7 @@
                 data-offset="${offBig.toFixed(1)}" />
             </svg>
             <div class="ring-center">
-              <span class="bold" style="font-size:16px;">${Math.round((sum.kcal/Math.max(1,targets.targetKcal))*100)}%</span>
+              <span class="bold u-s32">${Math.round((sum.kcal/Math.max(1,targets.targetKcal))*100)}%</span>
             </div>
           </div>
         </div>
@@ -182,14 +182,14 @@
 
       <div class="macro-grid-3">
         <div class="macro-bento prot-card">
-          <div class="row-between" style="gap:4px;">
-            <span class="small bold" style="color:var(--protein);">${esc(t.proteinPriority)}</span>
+          <div class="row-between u-s82">
+            <span class="small bold u-s39">${esc(t.proteinPriority)}</span>
             <button type="button" class="info-btn" data-info="protein" title="${esc(t.infoProtTitle)}" aria-label="${esc(t.infoProtTitle)}">i</button>
           </div>
           <div class="mini-ring-row">
             <div>
               <div class="macro-bento-val">${sum.p}${t.g}</div>
-              <div class="macro-bento-sub">${pDone ? `<span style="color:var(--protein);font-weight:700;">${esc(t.proteinGoalMet)}</span>` : `/ ${targets.proteinG}${t.g}`}</div>
+              <div class="macro-bento-sub">${pDone ? `<span class="u-s83">${esc(t.proteinGoalMet)}</span>` : `/ ${targets.proteinG}${t.g}`}</div>
             </div>
             ${miniRingHtml(sum.p, targets.proteinG, 'var(--protein)', skipAnim)}
           </div>
@@ -220,9 +220,9 @@
 
       <div class="card weigh-card">
         <div class="weigh-left">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span class="muted" style="display:inline-flex;margin-right:2px;">${ICONS.scale(16)}</span>
-            <span class="semibold" style="font-size:14.5px;">${esc(t.morningWeight)}</span>
+          <div class="u-s80">
+            <span class="muted u-s84">${ICONS.scale(16)}</span>
+            <span class="semibold u-s85">${esc(t.morningWeight)}</span>
           </div>
           <div class="weigh-deltas">${esc(deltaText)}</div>
         </div>
@@ -232,7 +232,7 @@
             <input type="number" step="0.01" inputmode="decimal" class="weigh-inp" id="w-input" value="${fmtW(inputW)}" aria-label="${esc(t.morningWeight)}" />
             <button type="button" class="weigh-step-btn" id="w-plus" aria-label="+0.1 ${esc(t.kg)}">+</button>
           </div>
-          <button class="btn btn-sm btn-ink" id="w-save" style="min-height:36px;padding:0 13px;">${esc(t.save)}</button>
+          <button class="btn btn-sm btn-ink u-s86" id="w-save">${esc(t.save)}</button>
         </div>
       </div>
 
@@ -247,6 +247,9 @@
       const val = round2(parseNum(wInp.value));
       if (!val || isNaN(val) || val < 25 || val > 350) { A.showToast(t.weightRangeErr); return; }
       A.state.weights[today] = val; A.state.profile.currentWeight = val;
+      if (A.state.days[today] && Array.isArray(A.state.days[today].items) && A.state.days[today].items.length > 0) {
+        A.stampDayTargets(A.state.days[today], true);
+      }
       A.saveState(); renderToday(true); A.checkWeightMilestones(val);
     };
     bindMealHandlers(container, today, () => renderToday(true));
@@ -267,20 +270,20 @@
     const t = T(), targets = calcTargets(), st = A.getDayStatus(dateStr, targets), dayData = A.getDayData(dateStr);
     const wVal = A.state.weights[dateStr] != null ? A.state.weights[dateStr] : '';
     A.openModal(`
-      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.dayCardTitle)} ${dateStr}</div><button type="button" class="btn btn-icon" id="dc-close" aria-label="${esc(t.cancel)}">×</button></div>
+      <div class="modal-head"><div class="bold u-s32">${esc(t.dayCardTitle)} ${dateStr}</div><button type="button" class="btn btn-icon" id="dc-close" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body">
-        <div class="sub-card" style="margin-bottom:14px;">
-          <div class="row-between" style="margin-bottom:8px;">
+        <div class="sub-card u-s18">
+          <div class="row-between u-s17">
             <span class="semibold">${esc(t.morningWeight)}</span>
-            ${st.star ? `<span class="pill" style="background:var(--protein-soft);color:var(--protein);">${esc(t.proteinGoalMet)}</span>` : ''}
+            ${st.star ? `<span class="pill u-s2">${esc(t.proteinGoalMet)}</span>` : ''}
           </div>
-          <div style="display:flex;gap:8px;">
-            <input type="number" step="0.01" inputmode="decimal" class="input" id="dc-w-inp" value="${wVal}" placeholder="${esc(t.noWeightYet)}" />
+          <div class="u-s87">
+            <input type="number" step="0.01" inputmode="decimal" class="input" id="dc-w-inp" value="${wVal}" placeholder="${esc(t.noWeightYet)}" aria-label="${esc(t.morningWeight)}" />
             <button class="btn btn-ink" id="dc-w-save">${esc(t.saveFull)}</button>
           </div>
-          <div class="row-between small muted" style="margin-top:10px;">
-            <span>${esc(t.calories)}: <b style="color:var(--text);">${fmtInt(st.sum.kcal)}</b> / ${fmtInt(st.targets.targetKcal)}</span>
-            <span>${t.pShort}: <b style="color:var(--protein);">${st.sum.p}</b>/${st.targets.proteinG} · ${t.fShort}:${st.sum.f} ${t.cShort}:${st.sum.c}</span>
+          <div class="row-between small muted u-s68">
+            <span>${esc(t.calories)}: <b class="u-s26">${fmtInt(st.sum.kcal)}</b> / ${fmtInt(st.targets.targetKcal)}</span>
+            <span>${t.pShort}: <b class="u-s39">${st.sum.p}</b>/${st.targets.proteinG} · ${t.fShort}:${st.sum.f} ${t.cShort}:${st.sum.c}</span>
           </div>
         </div>
         <div id="dc-meals">${['breakfast', 'lunch', 'snacks', 'dinner'].map(m => renderMealBlock(dateStr, m, dayData)).join('')}</div>
@@ -311,7 +314,7 @@
       if (info.status === 'green') greenCnt++; if (info.status === 'blue') blueCnt++; if (info.status === 'red') redCnt++; if (info.star) starCnt++;
       cells.push(`
         <div class="cal-cell ${info.status !== 'empty' ? `status-${info.status}` : ''} ${iso === today ? 'today' : ''}" role="button" tabindex="0" data-cal-day="${iso}" aria-label="${esc(iso)}">
-          <span class="semibold" style="font-size:13.5px;">${d}</span>
+          <span class="semibold u-s88">${d}</span>
           ${info.star ? `<span class="cal-star">★</span>` : ''}
           ${A.state.weights[iso] != null ? `<span class="cal-wt-dot"></span>` : ''}
         </div>`);
@@ -321,31 +324,31 @@
     el.className = 'view-fade';
     el.innerHTML = `
       <div class="card">
-        <div class="row-between" style="margin-bottom:14px;">
+        <div class="row-between u-s18">
           <button type="button" class="btn btn-icon" id="cal-prev" aria-label="${esc(t.obBack)}">←</button>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span class="bold" style="font-size:17px;">${esc(t.months[month])} ${year}</span>
+          <div class="u-s80">
+            <span class="bold u-s6">${esc(t.months[month])} ${year}</span>
             <button type="button" class="info-btn" data-info="calendar" title="${esc(t.infoCalTitle)}" aria-label="${esc(t.infoCalTitle)}">i</button>
           </div>
           <button type="button" class="btn btn-icon" id="cal-next" aria-label="${esc(t.obNext)}">→</button>
         </div>
-        <div class="grid-3" style="margin-bottom:12px;text-align:center;align-items:stretch;">
-          <div class="sub-card" style="padding:10px 6px;"><div class="bold" style="color:var(--green);font-size:20px;">${greenCnt}</div><div class="small muted">${esc(t.calGood.split(' (')[0])}</div></div>
-          <div class="sub-card" style="padding:10px 6px;"><div class="bold" style="color:var(--blue);font-size:20px;">${blueCnt}</div><div class="small muted">${esc(t.calUnder.split(' (')[0])}</div></div>
-          <div class="sub-card" style="padding:10px 6px;"><div class="bold" style="color:var(--red);font-size:20px;">${redCnt}</div><div class="small muted">${esc(t.calOver.split(' (')[0])}</div></div>
+        <div class="grid-3 u-s89">
+          <div class="sub-card u-s90"><div class="bold u-s91">${greenCnt}</div><div class="small muted">${esc(t.calGood.split(' (')[0])}</div></div>
+          <div class="sub-card u-s90"><div class="bold u-s92">${blueCnt}</div><div class="small muted">${esc(t.calUnder.split(' (')[0])}</div></div>
+          <div class="sub-card u-s90"><div class="bold u-s93">${redCnt}</div><div class="small muted">${esc(t.calOver.split(' (')[0])}</div></div>
         </div>
-        <div class="row-between small muted" style="margin-bottom:12px;">
-          <span>${esc(t.streak)}: <b style="color:var(--text);">${streak} ${esc(t.daysShort)}</b></span>
-          ${(A.state.calMonth && A.state.calMonth !== today.slice(0, 7)) ? `<button class="pill" id="cal-jump-today" style="border:none;cursor:pointer;color:var(--protein);background:var(--protein-soft);">${esc(t.todayShort)}</button>` : ''}
-          <span><b style="color:var(--gold);">★</b> ${starCnt}</span>
+        <div class="row-between small muted u-s30">
+          <span>${esc(t.streak)}: <b class="u-s26">${streak} ${esc(t.daysShort)}</b></span>
+          ${(A.state.calMonth && A.state.calMonth !== today.slice(0, 7)) ? `<button class="pill u-s94" id="cal-jump-today">${esc(t.todayShort)}</button>` : ''}
+          <span><b class="u-s44">★</b> ${starCnt}</span>
         </div>
         <div class="cal-weekdays">${t.weekdays.map(w => `<div>${esc(w)}</div>`).join('')}</div>
         <div class="cal-grid">${cells.join('')}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;" class="small muted">
-          <span class="pill"><b style="color:var(--blue);">●</b>&nbsp;${esc(t.calUnder)}</span>
-          <span class="pill"><b style="color:var(--green);">●</b>&nbsp;${esc(t.calGood)}</span>
-          <span class="pill"><b style="color:var(--red);">●</b>&nbsp;${esc(t.calOver)}</span>
-          <span class="pill"><b style="color:var(--gold);">★</b>&nbsp;${esc(t.calStarNote)}</span>
+        <div class="small muted u-s95">
+          <span class="pill"><b class="u-s42">●</b>&nbsp;${esc(t.calUnder)}</span>
+          <span class="pill"><b class="u-s37">●</b>&nbsp;${esc(t.calGood)}</span>
+          <span class="pill"><b class="u-s43">●</b>&nbsp;${esc(t.calOver)}</span>
+          <span class="pill"><b class="u-s44">★</b>&nbsp;${esc(t.calStarNote)}</span>
         </div>
       </div>`;
     el.querySelectorAll('[data-info]').forEach(b => { b.onclick = () => A.openInfoModal(b.getAttribute('data-info')); });
@@ -390,12 +393,12 @@
     el.className = 'view-fade';
     el.innerHTML = `
       <div class="card">
-        <div class="row-between" style="margin-bottom:10px;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span class="bold" style="font-size:16px;">${esc(t.weightChart)}</span>
+        <div class="row-between u-s29">
+          <div class="u-s80">
+            <span class="bold u-s32">${esc(t.weightChart)}</span>
             <button type="button" class="info-btn" data-info="chart" title="${esc(t.infoChartTitle)}" aria-label="${esc(t.infoChartTitle)}">i</button>
           </div>
-          <span id="prog-period-delta">${periodDelta !== null ? `<span class="pill" style="background:${(isGainGoal ? periodDelta>=0 : periodDelta<=0)?'var(--green-soft)':'var(--red-soft)'};color:${(isGainGoal ? periodDelta>=0 : periodDelta<=0)?'var(--green)':'var(--red)'};">${periodDelta>0?'+':''}${periodDelta} ${t.kg}</span>` : ''}</span>
+          <span id="prog-period-delta">${periodDelta !== null ? `<span class="pill ${(isGainGoal ? periodDelta>=0 : periodDelta<=0)?'pill-pos':'pill-neg'}">${periodDelta>0?'+':''}${periodDelta} ${t.kg}</span>` : ''}</span>
         </div>
         <div class="seg-4">
           ${[['7',t.scale7],['30',t.scale30],['90',t.scale90],['all',t.scaleAll]].map(([sc, lbl]) =>
@@ -403,42 +406,42 @@
           ).join('')}
         </div>
         <div class="chart-wrap"><div class="chart-tooltip hidden" id="chart-tooltip"></div><canvas id="weight-chart-canvas"></canvas></div>
-        <div class="row-between small muted" style="margin-top:8px;">
+        <div class="row-between small muted u-s25">
           <span class="legend-item"><span class="legend-swatch raw"></span>${esc(t.rawWeightLine)}</span>
           <span class="legend-item"><span class="legend-swatch trend"></span>${esc(t.avg7Line)}</span>
           <span class="legend-item"><span class="legend-swatch goal"></span>${esc(t.targetLine)}</span>
         </div>
         <div class="stats-grid">
           <div class="stat-box"><div class="small muted">${esc(t.statStart)}</div><div class="stat-num">${startW}<span class="stat-unit">${t.kg}</span></div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statCurrent)}</div><div class="stat-num" style="color:var(--protein);">${curW}<span class="stat-unit">${t.kg}</span></div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="stat-num" style="color:${(isGainGoal ? lost <= 0 : lost >= 0)?'var(--green)':'var(--red)'};">${lost>=0?'-':'+'}${Math.abs(lost)}<span class="stat-unit">${t.kg}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statCurrent)}</div><div class="stat-num u-s39">${curW}<span class="stat-unit">${t.kg}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="stat-num ${(isGainGoal ? lost <= 0 : lost >= 0)?'txt-green':'txt-red'}">${lost>=0?'-':'+'}${Math.abs(lost)}<span class="stat-unit">${t.kg}</span></div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statRemain)}</div><div class="stat-num">${remain}<span class="stat-unit">${t.kg}</span></div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statAvgKcal)}</div><div class="stat-num">${fmtInt(fStats.avgKcal)}</div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statAvgProt)}</div><div class="stat-num" style="color:var(--protein);">${fStats.avgProt}<span class="stat-unit">${t.g}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statAvgProt)}</div><div class="stat-num u-s39">${fStats.avgProt}<span class="stat-unit">${t.g}</span></div></div>
         </div>
         ${(pace && !targets.isMinor) ? `
           <div class="pace-bar">
-            <span class="muted">${esc(t.paceLabel)}: <b style="color:${(isGainGoal ? pace.ratePerWeek >= 0 : pace.ratePerWeek <= 0) ? 'var(--green)' : 'var(--red)'};">${pace.ratePerWeek > 0 ? '+' : ''}${pace.ratePerWeek} ${esc(t.wkUnit)}</b></span>
-            ${pace.etaWeeks != null ? `<span class="semibold" style="color:var(--text);">${esc(t.etaPrefix)} ${pace.etaWeeks} ${esc(t.etaWeeks === 1 && A.state.lang === 'en' ? 'wk' : t.etaWeeks)}</span>` : ''}
+            <span class="muted">${esc(t.paceLabel)}: <b class="${(isGainGoal ? pace.ratePerWeek >= 0 : pace.ratePerWeek <= 0) ? 'txt-green' : 'txt-red'}">${pace.ratePerWeek > 0 ? '+' : ''}${pace.ratePerWeek} ${esc(t.wkUnit)}</b></span>
+            ${pace.etaWeeks != null ? `<span class="semibold u-s26">${esc(t.etaPrefix)} ${pace.etaWeeks} ${esc(t.etaWeeks === 1 && A.state.lang === 'en' ? 'wk' : t.etaWeeks)}</span>` : ''}
           </div>` : ''}
       </div>
 
       <div class="card">
-        <div class="row-between" style="margin-bottom:10px;">
-          <div class="bold" style="font-size:16px;">${esc(t.nutritionChart)}</div>
+        <div class="row-between u-s29">
+          <div class="bold u-s32">${esc(t.nutritionChart)}</div>
           <span class="small muted">★ = ${esc(t.proteinPriority)}</span>
         </div>
         <div class="chart-wrap"><div class="chart-tooltip hidden" id="nutr-tooltip"></div><canvas id="nutrition-chart-canvas"></canvas></div>
       </div>
 
       <div class="card">
-        <div class="bold" style="font-size:16px;margin-bottom:12px;">${esc(t.photoJourneyTitle)}</div>
-        <div class="photo-slots-3" style="margin-bottom:12px;">${slotBox('start', t.stageStart)}${slotBox('mid', t.stageMid)}${slotBox('final', t.stageFinal)}</div>
-        <button class="btn btn-ink" id="open-journey-btn" style="width:100%;">${esc(t.viewComparison)}</button>
+        <div class="bold u-s96">${esc(t.photoJourneyTitle)}</div>
+        <div class="photo-slots-3 u-s30">${slotBox('start', t.stageStart)}${slotBox('mid', t.stageMid)}${slotBox('final', t.stageFinal)}</div>
+        <button class="btn btn-ink u-s97" id="open-journey-btn">${esc(t.viewComparison)}</button>
       </div>
 
       <div class="card">
-        <div class="bold" style="font-size:16px;margin-bottom:14px;">${esc(t.profileSettings)}</div>
+        <div class="bold u-s98">${esc(t.profileSettings)}</div>
         <div class="grid-2">
           <div class="form-row">
             <label>${esc(t.langLabel)}</label>
@@ -463,68 +466,69 @@
               <button type="button" class="seg-ctrl-btn ${prof.sex==='F'?'active':''}" data-setsex="F">${A.state.lang==='ru'?'Ж':'F'}</button>
             </div>
           </div>
-          <div class="form-row"><label>${esc(t.age)}</label><input type="number" inputmode="numeric" min="${MIN_AGE}" max="120" class="input" id="set-age" value="${prof.age}" /></div>
-          <div class="form-row"><label>${esc(t.height)}</label><input type="number" inputmode="numeric" class="input" id="set-height" value="${prof.height}" /></div>
+          <div class="form-row"><label for="set-age">${esc(t.age)}</label><input type="number" inputmode="numeric" min="${MIN_AGE}" max="120" class="input" id="set-age" value="${prof.age}" /></div>
+          <div class="form-row"><label for="set-height">${esc(t.height)}</label><input type="number" inputmode="numeric" class="input" id="set-height" value="${prof.height}" /></div>
         </div>
         <div class="grid-3">
-          <div class="form-row"><label>${esc(t.startWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-sw" value="${prof.startWeight}" /></div>
-          <div class="form-row"><label>${esc(t.curWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-cw" value="${prof.currentWeight}" /></div>
-          <div class="form-row"><label>${esc(t.targetWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-tw" value="${prof.targetWeight}" /></div>
+          <div class="form-row"><label for="set-sw">${esc(t.startWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-sw" value="${prof.startWeight}" /></div>
+          <div class="form-row"><label for="set-cw">${esc(t.curWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-cw" value="${prof.currentWeight}" /></div>
+          <div class="form-row"><label for="set-tw">${esc(t.targetWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-tw" value="${prof.targetWeight}" /></div>
         </div>
         <div class="form-row">
-          <label>${esc(t.activityLabel)}</label>
+          <label for="set-pal">${esc(t.activityLabel)}</label>
           <select class="select" id="set-pal">${t.palOptions.map(o => `<option value="${o.v}" ${Number(prof.pal)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select>
-          <div class="small muted" style="margin-top:4px;">${esc(t.activityHint)}</div>
+          <div class="small muted u-s31">${esc(t.activityHint)}</div>
         </div>
-        <div class="form-row"><label>${esc(t.deficitLabel)}</label><select class="select" id="set-def" ${prof.age < ADULT_AGE ? 'disabled' : ''}>${t.deficitOptions.map(o => `<option value="${o.v}" ${(prof.age < ADULT_AGE ? 0 : (prof.deficitPct!=null?Number(prof.deficitPct):20))===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select><div class="small ${prof.age < ADULT_AGE ? '' : 'hidden'}" id="set-minor-hint" style="margin-top:4px;color:var(--carb);">${esc(t.minorLockHint)}</div></div>
+        <div class="form-row"><label for="set-def">${esc(t.deficitLabel)}</label><select class="select" id="set-def" ${prof.age < ADULT_AGE ? 'disabled' : ''}>${t.deficitOptions.map(o => `<option value="${o.v}" ${(prof.age < ADULT_AGE ? 0 : (prof.deficitPct!=null?Number(prof.deficitPct):20))===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select>
+          <div class="small ${prof.age < ADULT_AGE ? '' : 'hidden'} u-s59" id="set-minor-hint">${esc(t.minorLockHint)}</div></div>
 
         <div class="form-row">
-          <div class="row-between" style="margin-bottom:4px;">
-            <span style="display:inline-flex;align-items:center;gap:6px;">
+          <div class="row-between u-s60">
+            <span class="u-s99">
               <span class="small muted semibold">${esc(t.proteinRateLabel)}</span>
               <button type="button" class="info-btn" data-info="protein" title="${esc(t.infoProtTitle)}" aria-label="${esc(t.infoProtTitle)}">i</button>
             </span>
-            <span class="pill" style="background:var(--protein-soft);color:var(--protein);font-weight:700;" id="set-prate-val">${prof.proteinPerKg} ${t.g}/${t.kg}</span>
+            <span class="pill u-s61" id="set-prate-val">${prof.proteinPerKg} ${t.g}/${t.kg}</span>
           </div>
           <input type="range" class="px-range" min="1.6" max="2.2" step="0.1" value="${prof.proteinPerKg}" id="set-prate" aria-label="${esc(t.proteinRateLabel)}" />
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;" id="set-p-presets">
-            ${[1.6, 1.8, 2.0, 2.2].map(v => `<button type="button" class="chip ${Number(prof.proteinPerKg)===v?'active':''}" data-pr="${v}" style="justify-content:center;padding:5px 4px;min-height:30px;font-size:12px;">${v.toFixed(1)}</button>`).join('')}
+          <div class="u-s100" id="set-p-presets">
+            ${[1.6, 1.8, 2.0, 2.2].map(v => `<button type="button" class="chip ${Number(prof.proteinPerKg)===v?'active':''} u-s101" data-pr="${v}">${v.toFixed(1)}</button>`).join('')}
           </div>
         </div>
 
         <label class="toggle-row">
-          <span class="small semibold" style="line-height:1.3;">${esc(t.useTargetWeightProt)} <span class="muted">(${esc(t.bmiLabel)}: ${targets.bmi})</span></span>
+          <span class="small semibold u-s63">${esc(t.useTargetWeightProt)} <span class="muted">(${esc(t.bmiLabel)}: ${targets.bmi})</span></span>
           <span class="toggle-switch">
             <input type="checkbox" id="set-ptarget" ${prof.useTargetForProtein?'checked':''} />
             <span class="toggle-track"><span class="toggle-knob"></span></span>
           </span>
         </label>
-        <div class="sub-card small" style="margin-bottom:12px;">
-          <div>BMR: <b>${fmtInt(targets.bmr)}</b> · TDEE: <b>${fmtInt(targets.tdee)}</b> · ${esc(t.goal)}: <b style="color:var(--green);">${fmtInt(targets.targetKcal)} ${t.kcal}</b></div>
-          <div style="margin-top:4px;">${t.pShort}: <b style="color:var(--protein);">${targets.proteinG}${t.g}</b> · ${t.fShort}: <b>${targets.fatG}${t.g}</b> · ${t.cShort}: <b>${targets.carbG}${t.g}</b></div>
-          ${targets.floorClamped ? `<div style="color:var(--carb);margin-top:5px;">${esc(t.floorNote)}</div>` : ''}
-          ${targets.belowBmrWarning ? `<div style="color:var(--red);margin-top:5px;">${esc(t.bmrWarn)}</div>` : ''}
+        <div class="sub-card small u-s30">
+          <div>BMR: <b>${fmtInt(targets.bmr)}</b> · TDEE: <b>${fmtInt(targets.tdee)}</b> · ${esc(t.goal)}: <b class="u-s37">${fmtInt(targets.targetKcal)} ${t.kcal}</b></div>
+          <div class="u-s31">${t.pShort}: <b class="u-s39">${targets.proteinG}${t.g}</b> · ${t.fShort}: <b>${targets.fatG}${t.g}</b> · ${t.cShort}: <b>${targets.carbG}${t.g}</b></div>
+          ${targets.floorClamped ? `<div class="u-s102">${esc(t.floorNote)}</div>` : ''}
+          ${targets.belowBmrWarning ? `<div class="u-s103">${esc(t.bmrWarn)}</div>` : ''}
         </div>
-        <button class="btn btn-ink" id="set-save-btn" style="width:100%;">${esc(t.recalcApply)}</button>
+        <button class="btn btn-ink u-s97" id="set-save-btn">${esc(t.recalcApply)}</button>
       </div>
 
       <div class="card">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-          <span style="color:var(--green);display:inline-flex;margin-right:2px;">${ICONS.shield(17)}</span>
-          <div class="bold" style="font-size:16px;">${esc(t.backupTitle)}</div>
+        <div class="u-s104">
+          <span class="u-s105">${ICONS.shield(17)}</span>
+          <div class="bold u-s32">${esc(t.backupTitle)}</div>
         </div>
-        <div class="small muted" style="margin-bottom:12px;">${esc(t.backupProtected)}</div>
-        ${showBackupReminder ? `<div class="sub-card small" style="margin-bottom:10px;background:var(--gold-soft);color:var(--gold);font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>${esc(t.backupRemindText)}</span><button type="button" class="btn btn-sm btn-ink" id="btn-backup-quick" style="flex-shrink:0;">${esc(t.backupQuickBtn)}</button></div>` : ''}
-        <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="small muted u-s30">${esc(t.backupProtected)}</div>
+        ${showBackupReminder ? `<div class="sub-card small u-s106"><span>${esc(t.backupRemindText)}</span><button type="button" class="btn btn-sm btn-ink u-s107" id="btn-backup-quick">${esc(t.backupQuickBtn)}</button></div>` : ''}
+        <div class="u-s41">
           <button class="btn btn-ink" id="btn-export">${esc(t.exportBtn)}</button>
           <button class="btn" id="btn-import">${esc(t.importBtn)}</button>
           <button class="btn btn-danger" id="btn-reset">${esc(t.resetBtn)}</button>
         </div>
       </div>
 
-      <div class="card" style="text-align:center;">
-        <div class="bold" style="font-size:14.5px;">${esc(t.aboutDev)}</div>
-        <div class="small muted" style="margin-top:5px;">${esc(t.aboutDesc)}</div>
+      <div class="card u-s46">
+        <div class="bold u-s85">${esc(t.aboutDev)}</div>
+        <div class="small muted u-s58">${esc(t.aboutDesc)}</div>
         <div class="author-links">
           <a href="https://youtube.com/@slavasayver" target="_blank" rel="noopener noreferrer" class="author-link-btn">
             ${ICONS.youtube(15)} <span>YouTube</span>
@@ -533,7 +537,7 @@
             ${ICONS.telegram(15)} <span>Telegram</span>
           </a>
         </div>
-        <div class="small muted" style="margin-top:10px;font-size:11.5px;">${esc(t.aboutDisclaimer)}</div>
+        <div class="small muted u-s108">${esc(t.aboutDisclaimer)}</div>
       </div>`;
 
     el.querySelectorAll('[data-info]').forEach(b => { b.onclick = () => A.openInfoModal(b.getAttribute('data-info')); });
@@ -546,7 +550,7 @@
         const s2 = getWeightSeries(A.state.chartScale);
         const pd = s2.length >= 2 ? round2(s2[s2.length - 1].w - s2[0].w) : null;
         const pdEl = document.getElementById('prog-period-delta');
-        if (pdEl) pdEl.innerHTML = pd !== null ? `<span class="pill" style="background:${(isGainGoal ? pd>=0 : pd<=0)?'var(--green-soft)':'var(--red-soft)'};color:${(isGainGoal ? pd>=0 : pd<=0)?'var(--green)':'var(--red)'};">${pd>0?'+':''}${pd} ${t.kg}</span>` : '';
+        if (pdEl) pdEl.innerHTML = pd !== null ? `<span class="pill ${(isGainGoal ? pd>=0 : pd<=0)?'pill-pos':'pill-neg'}">${pd>0?'+':''}${pd} ${t.kg}</span>` : '';
         A.drawWeightChart();
         A.saveState(true);
       };
@@ -712,7 +716,7 @@
             A.photos = nextPhotos;
             await A.storage.idbClear('photos');
             const photoVals = Object.values(A.photos);
-            for (const p of photoVals) { await A.storage.idbPut('photos', p); }
+            for (const p of photoVals) { const ok = await A.storage.idbPut('photos', p); if (ok === false) throw new Error('idbPut photos failed'); }
             await A.storage.writeNativePhotosNow(A.photos);
             A.applyTheme(); A.saveState(true, true); A.renderAll(); A.showToast(T().importOk);
           } catch (impErr) {

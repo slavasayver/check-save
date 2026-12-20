@@ -132,8 +132,10 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
     }
   }
 
-  // Trigger skip intro so boot() completes immediately
+  // Verify intro screen triggered animations and has localized skip label
+  assert.ok(getEl('intro-screen').classList.contains('intro-go'), 'intro screen must add .intro-go so logo & text are visible');
   const skipBtn = getEl('intro-skip-btn');
+  assert.ok(skipBtn.textContent && skipBtn.textContent !== 'undefined', 'intro skip button must have non-empty label');
   assert.equal(typeof skipBtn.onclick, 'function');
   skipBtn.onclick();
   await new Promise(r => setTimeout(r, 40));
@@ -294,6 +296,21 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
   appRef.state.activeTab = 'progress';
   appRef.renderAll();
   assert.ok(getEl('tab-progress').innerHTML.includes('seg-4-btn'), 'chart scale buttons should use .seg-4-btn class');
+
+  // 6f) Verify gain goal (targetWeight > currentWeight) defaults deficitPct to 0 in onboarding
+  appRef.showOnboarding();
+  getEl('ob-age').value = '25';
+  getEl('ob-height').value = '180';
+  getEl('ob-next').onclick(); // 1 -> 2
+  getEl('ob-cw').value = '60';
+  getEl('ob-tw').value = '75';
+  getEl('ob-pal').value = '1.55';
+  getEl('ob-next').onclick(); // 2 -> 3
+  assert.ok(getEl('onboarding-sheet').innerHTML.includes('value="0" selected'), 'gain goal must default deficit selector to 0%');
+  getEl('ob-def').value = '0';
+  getEl('ob-next').onclick(); // 3 -> 4
+  getEl('ob-next').onclick(); // finish
+  assert.equal(appRef.state.profile.deficitPct, 0);
 
   // 7) Cleanup timers
   timers.forEach(clearTimeout);

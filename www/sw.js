@@ -1,5 +1,5 @@
-// Check Save v1.2.3 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
-const CACHE_NAME = 'check-save-v1.2.3';
+// Check Save v1.2.4 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
+const CACHE_NAME = 'check-save-v1.2.4';
 const ASSETS = [
   './',
   './index.html',
@@ -29,8 +29,13 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', event => {
+  if (event && event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', event => {
@@ -48,24 +53,28 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    // 4s timeout prevents hanging on flaky 2G / captive-portal Wi-Fi.
-    // Do NOT overwrite cached index.html inside an active versioned CACHE_NAME
-    // to prevent split-brain mismatches with precached JS/CSS assets.
-    event.respondWith((() => {
-      const hasAbort = typeof AbortController !== 'undefined';
-      const ctrl = hasAbort ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
-      return fetch(req, ctrl ? { signal: ctrl.signal } : undefined)
-        .then(res => {
-          if (timer) clearTimeout(timer);
-          if (res && res.ok && !res.redirected) return res;
-          return caches.match('./index.html').then(c => c || caches.match('./') || res);
+    // Serve index.html strictly from the active versioned CACHE_NAME first:
+    // eliminates HTML-vs-JS split-brain during upgrades and resists captive portals.
+    event.respondWith(
+      caches.open(CACHE_NAME).then(cache =>
+        cache.match('./index.html').then(cachedHtml => {
+          if (cachedHtml) return cachedHtml;
+          const hasAbort = typeof AbortController !== 'undefined';
+          const ctrl = hasAbort ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+          return fetch(req, ctrl ? { signal: ctrl.signal } : undefined)
+            .then(res => {
+              if (timer) clearTimeout(timer);
+              if (res && res.ok && !res.redirected) return res;
+              return cache.match('./') || res;
+            })
+            .catch(() => {
+              if (timer) clearTimeout(timer);
+              return cache.match('./') || new Response('', { status: 503, statusText: 'Offline' });
+            });
         })
-        .catch(() => {
-          if (timer) clearTimeout(timer);
-          return caches.match('./index.html').then(c => c || caches.match('./') || new Response('', { status: 503, statusText: 'Offline' }));
-        });
-    })());
+      )
+    );
     return;
   }
 

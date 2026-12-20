@@ -92,4 +92,4 @@ npm run check
 - **Сторонние компоненты:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-*Автор: **slavasayver** · Сайт-досье: [slavasayver.github.io](https://slavasayver.github.io/) · Игра: [Itch.io](https://slavasayver.itch.io/color-of-your-shirt) · [YouTube](https://www.youtube.com/@slavasayver) · [Telegram](https://t.me/slavasayver).*
+*Автор: **slavasayver** · Сайт-досье: [slavasayver.github.io](https://slavasayver.github.io/) · Игра: [Itch.io](https://slavasayver.itch.io/check-save) · [YouTube](https://www.youtube.com/@slavasayver) · [Telegram](https://t.me/slavasayver).*

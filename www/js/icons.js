@@ -3,7 +3,7 @@
   'use strict';
   // ==================== 1. CLEAN VECTOR ICONS ====================
   const svgIcon = (path, sz = 18, strokeW = 1.9) =>
-    `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;">${path}</svg>`;
+    `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="round" class="u-s34">${path}</svg>`;
 
   const ICONS = {
     brand: (sz = 22) => svgIcon('<path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z" stroke-opacity="0.35"/><path d="M8.5 12.5 11 15l4.5-5.5"/>', sz, 2.3),

@@ -59,9 +59,14 @@
     const colProt = cs.getPropertyValue('--protein').trim();
     const colGreen = cs.getPropertyValue('--green').trim();
     const colCard = cs.getPropertyValue('--card').trim();
-    const colText = cs.getPropertyValue('--text').trim();
 
     if (!series || series.length < 2) {
+      if (tooltipEl) tooltipEl.classList.add('hidden');
+      canvas.onpointerdown = null;
+      canvas.onpointermove = null;
+      canvas.onpointerup = null;
+      canvas.onpointerleave = null;
+      canvas.onpointercancel = null;
       ctx.fillStyle = colMuted;
       ctx.font = '500 13px "Golos Text", sans-serif';
       ctx.textAlign = 'center';
@@ -209,11 +214,13 @@
         });
         const pt = series[bestI];
         tooltipEl.classList.remove('hidden');
-        tooltipEl.innerHTML = `<div class="semibold" style="color:${colText};">${esc(pt.date)}: ${esc(pt.w)} ${esc(t.kg)}</div><div class="small" style="color:${colProt};">${esc(t.avg7Line)}: ${esc(pt.avg7)} ${esc(t.kg)}</div>`;
+        tooltipEl.innerHTML = `<div class="semibold chart-tip-main">${esc(pt.date)}: ${esc(pt.w)} ${esc(t.kg)}</div><div class="small chart-tip-prot">${esc(t.avg7Line)}: ${esc(pt.avg7)} ${esc(t.kg)}</div>`;
       };
-      const hideTip = () => tooltipEl.classList.add('hidden');
-      canvas.onpointerdown = e => handlePointer(e.clientX);
+      let tipTimer = null;
+      const hideTip = () => { clearTimeout(tipTimer); tooltipEl.classList.add('hidden'); };
+      canvas.onpointerdown = e => { clearTimeout(tipTimer); handlePointer(e.clientX); };
       canvas.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
+      canvas.onpointerup = e => { if (e.pointerType !== 'mouse') { clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 2200); } };
       canvas.onpointerleave = hideTip;
       canvas.onpointercancel = hideTip;
     }
@@ -243,7 +250,6 @@
     const colBlue = cs.getPropertyValue('--blue').trim();
     const colRed = cs.getPropertyValue('--red').trim();
     const colGold = cs.getPropertyValue('--gold').trim();
-    const colText = cs.getPropertyValue('--text').trim();
 
     const days7 = [];
     const now = new Date();
@@ -301,11 +307,13 @@
         const idx = Math.max(0, Math.min(6, Math.floor((relX - padL) / slotW)));
         const d = days7[idx];
         tooltipEl.classList.remove('hidden');
-        tooltipEl.innerHTML = `<span class="semibold" style="color:${colText};">${esc(d.iso.slice(5))}: ${esc(d.info.sum.kcal)} ${esc(t.kcal)}</span> · <span style="color:var(--protein);font-weight:600;">${esc(t.pShort)} ${esc(d.info.sum.p)}${esc(t.g)}</span>`;
+        tooltipEl.innerHTML = `<span class="semibold chart-tip-main">${esc(d.iso.slice(5))}: ${esc(d.info.sum.kcal)} ${esc(t.kcal)}</span> · <span class="semibold chart-tip-prot">${esc(t.pShort)} ${esc(d.info.sum.p)}${esc(t.g)}</span>`;
       };
-      const hideTip = () => tooltipEl.classList.add('hidden');
-      canvas.onpointerdown = e => handlePointer(e.clientX);
+      let tipTimer = null;
+      const hideTip = () => { clearTimeout(tipTimer); tooltipEl.classList.add('hidden'); };
+      canvas.onpointerdown = e => { clearTimeout(tipTimer); handlePointer(e.clientX); };
       canvas.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
+      canvas.onpointerup = e => { if (e.pointerType !== 'mouse') { clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 2200); } };
       canvas.onpointerleave = hideTip;
       canvas.onpointercancel = hideTip;
     }
