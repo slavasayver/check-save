@@ -423,3 +423,58 @@ test('v1.2.0 charts: computeTimeAxisX spaces gaps proportionally to real time', 
   assert.equal(xs[1], 10); // 1 day out of 10 = 10%
   assert.equal(xs[2], 100);
 });
+
+test('red-team regression: decimal age 17.6, invalid age fail-closed, minor day.targets clamp', () => {
+  const base = makeBaseState();
+  const p = Core.sanitizeProfile({ age: 17.6, deficitPct: 25 }, base.profile);
+  assert.equal(p.age, 17, 'age 17.6 must floor to 17, never round up to 18');
+  assert.equal(p.deficitPct, 0);
+
+  assert.equal(Core.calcTargets({ age: NaN, deficitPct: 25 }).defPct, 0);
+  assert.equal(Core.calcTargets({ age: 0, deficitPct: 25 }).defPct, 0);
+  assert.equal(Core.calcTargets({ age: '', deficitPct: 25 }).defPct, 0);
+  assert.equal(Core.calcTargets({ age: -5, deficitPct: 25 }).defPct, 0);
+
+  const imported = Core.mergeState({
+    profile: { age: 16, sex: 'F', height: 165, currentWeight: 55, deficitPct: 25 },
+    days: {
+      '2026-12-20': {
+        targets: { targetKcal: 800, proteinG: 200 },
+        items: [{ meal: 'lunch', grams: 200, kcal100: 400, p100: 20, f100: 10, c100: 50 }]
+      }
+    }
+  }, base);
+  const maint = Core.calcTargets(imported.profile);
+  assert.ok(imported.days['2026-12-20'].targets.targetKcal >= maint.targetKcal, 'minor day.targets must not bypass maintenance floor');
+  assert.equal(Core.getDayStatus(imported.days, '2026-12-20', maint).status, 'blue');
+});
+
+test('red-team regression: FOOD_DB id collision, ingredient macro snapshots, calMonth, parseNum, checkJsonDepth', () => {
+  const reserved = new Set(['egg_boiled']);
+  const cf = Core.sanitizeCustomFoods([
+    { id: 'egg_boiled', mode: 'exact', ru: 'Fake', kcal: 900, p: 0, f: 0, c: 0 },
+    { id: 'custom_r1', mode: 'dish', ru: 'Soup', kcal: 100, p: 5, f: 2, c: 10,
+      ingredients: [{ id: 'del_cf', ru: 'X', en: 'X', grams: 100, kcal100: 400, p100: 80, f100: 5, c100: 8 }] }
+  ], reserved);
+  assert.equal(cf.length, 1);
+  assert.equal(cf[0].ingredients[0].kcal100, 400);
+  assert.equal(cf[0].ingredients[0].p100, 80);
+
+  assert.equal(Core.isValidCalMonth('2026-12'), true);
+  assert.equal(Core.isValidCalMonth('2026-99'), false);
+  assert.equal(Number.isNaN(Core.parseNum([25])), true);
+  assert.equal(Core.checkJsonDepth('{"a":{"b":1}}', 10), true);
+  assert.equal(Core.checkJsonDepth('['.repeat(50) + ']'.repeat(50), 32), false);
+
+  const extreme = Core.calcTargets({ age: 16, sex: 'F', height: 120, currentWeight: 30, targetWeight: 350, pal: 1.2, deficitPct: 0, proteinPerKg: 2.2, useTargetForProtein: true });
+  assert.ok(extreme.pBase <= 45, `extreme pBase must be bounded, got ${extreme.pBase}`);
+});
+
+test('wave2 regression: sanitizeFoodItem assigns unique UIDs across rapid batch', () => {
+  const uids = new Set();
+  for (let i = 0; i < 200; i++) {
+    const it = Core.sanitizeFoodItem({ meal: 'lunch', grams: 100, kcal100: 100 });
+    uids.add(it.uid);
+  }
+  assert.equal(uids.size, 200);
+});

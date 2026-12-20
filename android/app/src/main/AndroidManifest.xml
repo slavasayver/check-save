@@ -40,9 +40,5 @@
     <!-- Permissions -->
 
     <!-- INTERNET permission intentionally omitted: Check Save operates 100% offline (external links open in system browser) -->
-    <!-- Camera & gallery for photo transformation (<input type="file" accept="image/*">) -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Zero runtime media permissions required: <input type="file" accept="image/*"> uses the Android System Photo Picker / ACTION_GET_CONTENT -->
 </manifest>

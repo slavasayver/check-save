@@ -12,6 +12,8 @@ android/local.properties
 *.zip
 dist/
 build/
+test-results/
+playwright-report/
 
 # Signing keys & secrets (NEVER commit these!)
 *.keystore

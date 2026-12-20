@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.2.1 (2026-12-20)
+### Security, Safety & Reliability
+- **Removed dead Android media permissions:** dropped legacy storage/camera declarations; photo uploads rely solely on the Android System Photo Picker (`<input type="file" accept="image/*">`) with zero runtime media permissions and no `INTERNET` permission.
+- **Closed three age 16–17 protection bypasses:** onboarding, Settings, and profile sanitization now treat empty, zero, negative, fractional, and under-18 values as minors (floored to age 16) and permanently lock the deficit selector to `0%` (maintenance/TDEE), removing the previous ways to unlock a deficit.
+- **Hardened recipe and dish editing:** recipes keep ingredient macro snapshots and original category when a custom ingredient is deleted, warn when a used custom product is removed, avoid double portion suffixes on re-edit, and save in place instead of duplicating. Missing ingredient references are flagged instead of zeroing macros.
+- **IndexedDB transactions:** added `tx.onabort` handling to `idbPut`, `idbDelete`, `idbClear`, and read helpers so aborted transactions surface as failures/diagnostics instead of hanging.
+- **Backup export/import protections:** failed or cancelled exports no longer shift `lastManualBackupAt`; importing a backup with `photos: {}` while progress photos exist now requires explicit confirmation that existing photos will be cleared.
+- **Service Worker offline hardening:** 4-second navigation timeout for flaky networks, plus removal of the navigation cache overwrite that caused split-brain mismatches between cached `index.html` and versioned JS/CSS assets. Bumped cache to `check-save-v1.2.1`.
+- **Accessibility & WCAG AA Light:** modals/onboarding expose `role="dialog"` and `aria-modal="true"` with focus trap and focus restore, header/icon buttons have `aria-label`s, focus outlines and contrast were improved in the Light theme, and minor-mode info modals avoid deficit/fat-loss promotion.
+
+### Verification
+- Added ESLint 10 and TypeScript `checkJs` checks (`0 errors, 0 warnings`) and wired them into `.github/workflows/build-apk.yml`.
+- Added a Playwright E2E suite (`tests/e2e/app.spec.js`) covering clean boot/CSP/404s, offline Service Worker reload, age 16–17 onboarding and minor-safe info modals, recipe preservation, backup/import safety, photo deletion persistence, day-card/calendar updates, and accessibility smoke checks.
+
 ## v1.2.0 (2026-12-20)
 ### Architecture & Security Hardening
 - **Modular zero-bundler architecture:** decomposed the 3,665-line `www/index.html` monolith into a 144-line semantic shell (`6 KB`) plus `www/styles.css` and 10 focused modules under `www/js/` (`icons.js`, `i18n.js`, `storage.js`, `charts.js`, `photos.js`, `modals.js`, `food.js`, `views.js`, `onboarding.js`, `app.js`). Zero inline `<script>` and zero inline `<style>`.

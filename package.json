@@ -1,8 +1,9 @@
 {
   "name": "check-save",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "scripts": {
     "test": "node --test tests/core.test.js tests/storage.test.js tests/app-boot.test.js",
+    "test:e2e": "playwright test",
     "check": "node tests/check-static.js"
   },
   "keywords": [],
@@ -26,6 +27,9 @@
     "@capacitor/status-bar": "^9.0.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "^9.2.0"
+    "@capacitor/cli": "^9.2.0",
+    "@playwright/test": "^1.66.1",
+    "eslint": "^10.17.0",
+    "typescript": "^7.1.2"
   }
 }

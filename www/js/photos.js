@@ -13,6 +13,9 @@
       cv.width = Math.max(1, w);
       cv.height = Math.max(1, h);
       const ctx = cv.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D context unavailable');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.drawImage(src, 0, 0, cv.width, cv.height);
       return cv.toDataURL('image/jpeg', quality);
     };
@@ -35,9 +38,11 @@
     if (typeof createImageBitmap === 'function') {
       try {
         const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-        const out = encodeAdaptive(bmp, bmp.width, bmp.height);
-        if (bmp.close) bmp.close();
-        return out;
+        try {
+          return encodeAdaptive(bmp, bmp.width, bmp.height);
+        } finally {
+          if (bmp && typeof bmp.close === 'function') bmp.close();
+        }
       } catch (err) {
         if (logWarn) logWarn('createImageBitmap', err);
       }
@@ -73,9 +78,12 @@
     return { lost, days, avgP: loggedDates.length ? Math.round(pTotal / loggedDates.length) : 0 };
   }
 
+  let confettiRaf = null;
   function launchConfetti() {
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const cv = document.getElementById('confetti-canvas');
     if (!cv) return;
+    if (confettiRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(confettiRaf);
     cv.classList.remove('hidden');
     cv.width = window.innerWidth;
     cv.height = window.innerHeight;
@@ -105,8 +113,8 @@
         ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
         ctx.restore();
       });
-      if (++f < 130) requestAnimationFrame(tick);
-      else cv.classList.add('hidden');
+      if (++f < 130) confettiRaf = requestAnimationFrame(tick);
+      else { confettiRaf = null; cv.classList.add('hidden'); }
     };
     tick();
   }

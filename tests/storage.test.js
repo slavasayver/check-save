@@ -126,7 +126,6 @@ test('storage: tryReadNativeRecovery prefers split DATA and falls back read-only
 test('storage: resetAll waits for in-flight native write and prevents resurrection race', async () => {
   let releaseWrite;
   const writeStarted = new Promise(resolve => {
-    var _ = resolve;
     global.__testResolveStarted = resolve;
   });
   const fs = makeFakeNativeFs({}, {
@@ -181,4 +180,49 @@ test('storage: localStorage QuotaExceededError is caught, logged and surfaced vi
   const res = st.saveState(makeBaseState(), false);
   assert.equal(res.lsOk, false);
   assert.ok(st.getDiagnostics().warningCount >= 1);
+});
+
+test('storage: idbPut settles false instead of hanging when only tx.onabort fires', async () => {
+  const abortOnlyIdb = {
+    open: () => {
+      const req = {};
+      setTimeout(() => {
+        req.result = {
+          objectStoreNames: { contains: () => true },
+          transaction: () => {
+            const tx = { objectStore: () => ({ put() {} }) };
+            setTimeout(() => { if (tx.onabort) tx.onabort(); }, 5);
+            return tx;
+          }
+        };
+        if (req.onsuccess) req.onsuccess();
+      }, 2);
+      return req;
+    }
+  };
+  const st = createStorage({ core: Core, indexedDB: abortOnlyIdb, logger: silentLogger });
+  const ok = await st.idbPut('appState', { id: 'main' });
+  assert.equal(ok, false);
+  assert.ok(st.getDiagnostics().warningCount >= 1);
+});
+
+test('storage: resetAll also clears temporary check-save-backup-*.json files from CACHE', async () => {
+  const fs = makeFakeNativeFs({
+    'CACHE:check-save-backup-2026-12-20.json': '{"app":"CheckSave"}',
+    'CACHE:unrelated.tmp': 'keep'
+  });
+  fs.readdir = async ({ directory }) => ({
+    files: [...fs.files.keys()]
+      .filter(k => k.startsWith(directory + ':'))
+      .map(k => ({ name: k.slice(directory.length + 1) }))
+  });
+  const st = createStorage({
+    core: Core, localStorage: makeMemoryLS(), indexedDB: null,
+    navigator: { userAgent: 'Android 14' },
+    getCapacitor: () => ({ isNativePlatform: () => true, Plugins: { Filesystem: fs } }),
+    logger: silentLogger
+  });
+  await st.resetAll();
+  assert.equal(fs.files.has('CACHE:check-save-backup-2026-12-20.json'), false);
+  assert.equal(fs.files.has('CACHE:unrelated.tmp'), true);
 });

@@ -3,7 +3,7 @@
   'use strict';
   root.CheckSaveModules = root.CheckSaveModules || {};
   root.CheckSaveModules.views = function (A) {
-    const { T, ICONS, Core, esc, safeImageUrl, round1, round2, fmtW, fmtInt, pad2, todayISO, dateISOToUTC, parseNum, clamp, isValidTime, isValidWeight, sanitizePhotos, computeWeightPace, calcTargets, MAX_BACKUP_BYTES, MIN_AGE, ADULT_AGE, nowTimeStr, uid } = A;
+    const { T, ICONS, Core, esc, safeImageUrl, round1, round2, fmtW, fmtInt, pad2, todayISO, dateISOToUTC, parseNum, clamp, isValidTime, isValidWeight, sanitizePhotos, calcTargets, MAX_BACKUP_BYTES, MIN_AGE, ADULT_AGE, nowTimeStr, uid } = A;
 
   function getWeightSeries(scale) { return Core.computeWeightSeries(A.state.weights, scale); }
 
@@ -47,13 +47,13 @@
               </div>
             </div>
           </div>
-          <button class="meal-add-btn" data-add-meal="${mealKey}" title="${esc(t.add)}">+</button>
+          <button type="button" class="meal-add-btn" data-add-meal="${mealKey}" title="${esc(t.add)}" aria-label="${esc(t.add)} ${esc(t.meals[mealKey])}">+</button>
         </div>
         ${items.length ? `<div class="food-list">${items.map(it => {
           const m = A.calcEntryMacros(it);
           const timeBadge = (isSnacks && it.time) ? `<span class="snack-time-badge">${esc(it.time)}</span> · ` : '';
           return `
-            <div class="food-row" data-edit-uid="${esc(it.uid)}">
+            <div class="food-row" role="button" tabindex="0" data-edit-uid="${esc(it.uid)}">
               <div style="min-width:0;flex:1;">
                 <div class="semibold" style="font-size:14px;line-height:1.3;word-break:break-word;">${esc(A.foodName(it))}</div>
                 <div class="small muted" style="margin-top:2px;">${timeBadge}${it.grams} ${t.g}${A.entryPortionText(it) ? ` · ${esc(A.entryPortionText(it))}` : ''}</div>
@@ -61,7 +61,7 @@
               <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
                 <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${m.p}${t.g}</span>
                 <span class="bold" style="font-size:14px;min-width:38px;text-align:right;">${fmtInt(m.kcal)}</span>
-                <button class="food-del-btn" data-del-uid="${esc(it.uid)}" title="${esc(t.delete)}">×</button>
+                <button type="button" class="food-del-btn" data-del-uid="${esc(it.uid)}" title="${esc(t.delete)}" aria-label="${esc(t.delete)}">×</button>
               </div>
             </div>`;
         }).join('')}</div>` : ''}
@@ -98,12 +98,14 @@
       btn.onclick = e => { e.stopPropagation(); A.deleteFoodWithUndo(dateStr, btn.getAttribute('data-del-uid'), onChanged); };
     });
     container.querySelectorAll('[data-edit-uid]').forEach(row => {
-      row.onclick = () => {
+      const edit = () => {
         const entry = A.getDayData(dateStr).items.find(x => x.uid === row.getAttribute('data-edit-uid')); if (!entry) return;
         const dbFood = A.getAllFoods().find(f => f.id === entry.foodId);
         const food = dbFood || { id: entry.foodId, mode: 'exact', ru: entry.ru, en: entry.en, kcal: entry.kcal100, p: entry.p100, f: entry.f100, c: entry.c100 };
         A.openAddFoodDetail(dateStr, entry.meal, food, onDoneSafe(onChanged), entry);
       };
+      row.onclick = edit;
+      row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); edit(); } };
     });
   }
   const onDoneSafe = fn => () => { if (typeof fn === 'function') fn(); };
@@ -154,7 +156,7 @@
           <div style="min-width:0;flex:1;">
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="small muted semibold">${esc(kcalOver ? t.overToday : t.remainingToday)}</span>
-              <button class="info-btn" data-info="kcal" title="Info">i</button>
+              <button type="button" class="info-btn" data-info="kcal" title="${esc(t.infoKcalTitle)}" aria-label="${esc(t.infoKcalTitle)}">i</button>
             </div>
             <div class="hero-num-row">
               <span class="hero-num" style="color:${kcalOver ? 'var(--red)' : 'var(--text)'};">${fmtInt(kcalDiff)}</span>
@@ -182,7 +184,7 @@
         <div class="macro-bento prot-card">
           <div class="row-between" style="gap:4px;">
             <span class="small bold" style="color:var(--protein);">${esc(t.proteinPriority)}</span>
-            <button class="info-btn" data-info="protein" title="Info">i</button>
+            <button type="button" class="info-btn" data-info="protein" title="${esc(t.infoProtTitle)}" aria-label="${esc(t.infoProtTitle)}">i</button>
           </div>
           <div class="mini-ring-row">
             <div>
@@ -226,9 +228,9 @@
         </div>
         <div class="weigh-controls">
           <div class="weigh-stepper">
-            <button class="weigh-step-btn" id="w-minus">−</button>
-            <input type="number" step="0.01" inputmode="decimal" class="weigh-inp" id="w-input" value="${fmtW(inputW)}" />
-            <button class="weigh-step-btn" id="w-plus">+</button>
+            <button type="button" class="weigh-step-btn" id="w-minus" aria-label="−0.1 ${esc(t.kg)}">−</button>
+            <input type="number" step="0.01" inputmode="decimal" class="weigh-inp" id="w-input" value="${fmtW(inputW)}" aria-label="${esc(t.morningWeight)}" />
+            <button type="button" class="weigh-step-btn" id="w-plus" aria-label="+0.1 ${esc(t.kg)}">+</button>
           </div>
           <button class="btn btn-sm btn-ink" id="w-save" style="min-height:36px;padding:0 13px;">${esc(t.save)}</button>
         </div>
@@ -239,8 +241,8 @@
 
     container.querySelectorAll('[data-info]').forEach(b => { b.onclick = () => A.openInfoModal(b.getAttribute('data-info')); });
     const wInp = document.getElementById('w-input');
-    document.getElementById('w-minus').onclick = () => { wInp.value = fmtW(round2((parseNum(wInp.value) || 70) - 0.1)); };
-    document.getElementById('w-plus').onclick = () => { wInp.value = fmtW(round2((parseNum(wInp.value) || 70) + 0.1)); };
+    document.getElementById('w-minus').onclick = () => { const cur = parseNum(wInp.value); wInp.value = fmtW(clamp(round2((Number.isFinite(cur) ? cur : inputW) - 0.1), 25, 350)); };
+    document.getElementById('w-plus').onclick = () => { const cur = parseNum(wInp.value); wInp.value = fmtW(clamp(round2((Number.isFinite(cur) ? cur : inputW) + 0.1), 25, 350)); };
     document.getElementById('w-save').onclick = () => {
       const val = round2(parseNum(wInp.value));
       if (!val || isNaN(val) || val < 25 || val > 350) { A.showToast(t.weightRangeErr); return; }
@@ -265,7 +267,7 @@
     const t = T(), targets = calcTargets(), st = A.getDayStatus(dateStr, targets), dayData = A.getDayData(dateStr);
     const wVal = A.state.weights[dateStr] != null ? A.state.weights[dateStr] : '';
     A.openModal(`
-      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.dayCardTitle)} ${dateStr}</div><button class="btn btn-icon" id="dc-close">×</button></div>
+      <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.dayCardTitle)} ${dateStr}</div><button type="button" class="btn btn-icon" id="dc-close" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body">
         <div class="sub-card" style="margin-bottom:14px;">
           <div class="row-between" style="margin-bottom:8px;">
@@ -282,9 +284,9 @@
           </div>
         </div>
         <div id="dc-meals">${['breakfast', 'lunch', 'snacks', 'dinner'].map(m => renderMealBlock(dateStr, m, dayData)).join('')}</div>
-      </div>`, false);
+      </div>`, false, () => renderCalendar());
 
-    document.getElementById('dc-close').onclick = () => { A.closeModal(); renderCalendar(); };
+    document.getElementById('dc-close').onclick = () => { A.closeModal(); };
     document.getElementById('dc-w-save').onclick = () => {
       const val = round2(parseNum(document.getElementById('dc-w-inp').value));
       if (isNaN(val) || val < 25 || val > 350) { A.showToast(t.weightRangeErr); return; }
@@ -308,7 +310,7 @@
       const iso = `${year}-${pad2(month + 1)}-${pad2(d)}`, info = A.getDayStatus(iso, targets);
       if (info.status === 'green') greenCnt++; if (info.status === 'blue') blueCnt++; if (info.status === 'red') redCnt++; if (info.star) starCnt++;
       cells.push(`
-        <div class="cal-cell ${info.status !== 'empty' ? `status-${info.status}` : ''} ${iso === today ? 'today' : ''}" data-cal-day="${iso}">
+        <div class="cal-cell ${info.status !== 'empty' ? `status-${info.status}` : ''} ${iso === today ? 'today' : ''}" role="button" tabindex="0" data-cal-day="${iso}" aria-label="${esc(iso)}">
           <span class="semibold" style="font-size:13.5px;">${d}</span>
           ${info.star ? `<span class="cal-star">★</span>` : ''}
           ${A.state.weights[iso] != null ? `<span class="cal-wt-dot"></span>` : ''}
@@ -320,12 +322,12 @@
     el.innerHTML = `
       <div class="card">
         <div class="row-between" style="margin-bottom:14px;">
-          <button class="btn btn-icon" id="cal-prev">←</button>
+          <button type="button" class="btn btn-icon" id="cal-prev" aria-label="${esc(t.obBack)}">←</button>
           <div style="display:flex;align-items:center;gap:6px;">
             <span class="bold" style="font-size:17px;">${esc(t.months[month])} ${year}</span>
-            <button class="info-btn" data-info="calendar" title="Info">i</button>
+            <button type="button" class="info-btn" data-info="calendar" title="${esc(t.infoCalTitle)}" aria-label="${esc(t.infoCalTitle)}">i</button>
           </div>
-          <button class="btn btn-icon" id="cal-next">→</button>
+          <button type="button" class="btn btn-icon" id="cal-next" aria-label="${esc(t.obNext)}">→</button>
         </div>
         <div class="grid-3" style="margin-bottom:12px;text-align:center;align-items:stretch;">
           <div class="sub-card" style="padding:10px 6px;"><div class="bold" style="color:var(--green);font-size:20px;">${greenCnt}</div><div class="small muted">${esc(t.calGood.split(' (')[0])}</div></div>
@@ -351,7 +353,11 @@
     document.getElementById('cal-next').onclick = () => { const dt = new Date(year, month + 1, 1); A.state.calMonth = `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}`; A.saveState(true); renderCalendar(); };
     const jumpToday = document.getElementById('cal-jump-today');
     if (jumpToday) jumpToday.onclick = () => { A.state.calMonth = today.slice(0, 7); A.saveState(true); renderCalendar(); };
-    el.querySelectorAll('[data-cal-day]').forEach(c => { c.onclick = () => openDayCardModal(c.getAttribute('data-cal-day')); });
+    el.querySelectorAll('[data-cal-day]').forEach(c => {
+      const open = () => openDayCardModal(c.getAttribute('data-cal-day'));
+      c.onclick = open;
+      c.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+    });
   }
 
   function calc7DayFoodStats() { return Core.compute7DayFoodStats(A.state.days); }
@@ -359,7 +365,10 @@
   function renderProgress() {
     const t = T(), prof = A.state.profile, targets = calcTargets();
     const startW = round2(prof.startWeight), curW = round2(getLatestWeight() || prof.currentWeight), targetW = round2(prof.targetWeight);
-    const lost = round2(startW - curW), remain = round2(Math.max(0, curW - targetW)), fStats = calc7DayFoodStats();
+    const isGainGoal = targetW > startW + 0.1;
+    const lost = round2(startW - curW);
+    const remain = isGainGoal ? round2(Math.max(0, targetW - curW)) : round2(Math.max(0, curW - targetW));
+    const fStats = calc7DayFoodStats();
     const series = getWeightSeries(A.state.chartScale);
     const periodDelta = series.length >= 2 ? round2(series[series.length - 1].w - series[0].w) : null;
     const pace = Core.computeWeightPace(A.state.weights, targetW);
@@ -370,7 +379,7 @@
     const slotBox = (key, label) => {
       const ph = A.photos[key];
       return `
-        <div class="photo-slot" data-slot="${key}">
+        <div class="photo-slot" role="button" tabindex="0" data-slot="${key}">
           <div class="small semibold">${esc(label)}</div>
           <div class="photo-thumb-box">${(ph && safeImageUrl(ph.dataUrl)) ? `<img src="${esc(safeImageUrl(ph.dataUrl))}" alt="${esc(label)}">` : `<span class="muted">${ICONS.camera(20)}</span>`}</div>
           <div class="small muted">${ph ? `${ph.weight} ${t.kg}` : esc(t.noPhoto)}</div>
@@ -384,13 +393,13 @@
         <div class="row-between" style="margin-bottom:10px;">
           <div style="display:flex;align-items:center;gap:6px;">
             <span class="bold" style="font-size:16px;">${esc(t.weightChart)}</span>
-            <button class="info-btn" data-info="chart" title="Info">i</button>
+            <button type="button" class="info-btn" data-info="chart" title="${esc(t.infoChartTitle)}" aria-label="${esc(t.infoChartTitle)}">i</button>
           </div>
           <span id="prog-period-delta">${periodDelta !== null ? `<span class="pill" style="background:${periodDelta<=0?'var(--green-soft)':'var(--red-soft)'};color:${periodDelta<=0?'var(--green)':'var(--red)'};">${periodDelta>0?'+':''}${periodDelta} ${t.kg}</span>` : ''}</span>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--surface);border-radius:12px;padding:3px;margin-bottom:10px;" class="seg-4">
+        <div class="seg-4">
           ${[['7',t.scale7],['30',t.scale30],['90',t.scale90],['all',t.scaleAll]].map(([sc, lbl]) =>
-            `<button data-scale="${sc}" style="border:none;border-radius:9px;padding:6px 4px;font-size:12px;font-weight:${A.state.chartScale===sc?'700':'600'};background:${A.state.chartScale===sc?'var(--card)':'transparent'};color:${A.state.chartScale===sc?'var(--text)':'var(--muted)'};box-shadow:${A.state.chartScale===sc?'var(--shadow-card)':'none'};cursor:pointer;">${esc(lbl)}</button>`
+            `<button type="button" class="seg-4-btn ${A.state.chartScale===sc?'active':''}" data-scale="${sc}">${esc(lbl)}</button>`
           ).join('')}
         </div>
         <div class="chart-wrap"><div class="chart-tooltip hidden" id="chart-tooltip"></div><canvas id="weight-chart-canvas"></canvas></div>
@@ -402,12 +411,12 @@
         <div class="stats-grid">
           <div class="stat-box"><div class="small muted">${esc(t.statStart)}</div><div class="bold" style="font-size:17px;margin-top:2px;">${startW} ${t.kg}</div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statCurrent)}</div><div class="bold" style="font-size:17px;color:var(--protein);margin-top:2px;">${curW} ${t.kg}</div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="bold" style="font-size:17px;color:${lost>=0?'var(--green)':'var(--red)'};margin-top:2px;">${lost>=0?'-':'+'}${Math.abs(lost)} ${t.kg}</div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="bold" style="font-size:17px;color:${(isGainGoal ? lost <= 0 : lost >= 0)?'var(--green)':'var(--red)'};margin-top:2px;">${lost>=0?'-':'+'}${Math.abs(lost)} ${t.kg}</div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statRemain)}</div><div class="bold" style="font-size:17px;margin-top:2px;">${remain} ${t.kg}</div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statAvgKcal)}</div><div class="bold" style="font-size:17px;margin-top:2px;">${fmtInt(fStats.avgKcal)}</div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statAvgProt)}</div><div class="bold" style="font-size:17px;color:var(--protein);margin-top:2px;">${fStats.avgProt} ${t.g}</div></div>
         </div>
-        ${pace ? `
+        ${(pace && !targets.isMinor) ? `
           <div class="pace-bar">
             <span class="muted">${esc(t.paceLabel)}: <b style="color:${pace.ratePerWeek <= 0 ? 'var(--green)' : 'var(--red)'};">${pace.ratePerWeek > 0 ? '+' : ''}${pace.ratePerWeek} ${esc(t.wkUnit)}</b></span>
             ${pace.etaWeeks != null ? `<span class="semibold" style="color:var(--text);">${esc(t.etaPrefix)} ${pace.etaWeeks} ${esc(t.etaWeeks === 1 && A.state.lang === 'en' ? 'wk' : t.etaWeeks)}</span>` : ''}
@@ -473,11 +482,11 @@
           <div class="row-between" style="margin-bottom:4px;">
             <span style="display:inline-flex;align-items:center;gap:6px;">
               <span class="small muted semibold">${esc(t.proteinRateLabel)}</span>
-              <button class="info-btn" data-info="protein" title="Info">i</button>
+              <button type="button" class="info-btn" data-info="protein" title="${esc(t.infoProtTitle)}" aria-label="${esc(t.infoProtTitle)}">i</button>
             </span>
             <span class="pill" style="background:var(--protein-soft);color:var(--protein);font-weight:700;" id="set-prate-val">${prof.proteinPerKg} ${t.g}/${t.kg}</span>
           </div>
-          <input type="range" class="px-range" min="1.6" max="2.2" step="0.1" value="${prof.proteinPerKg}" id="set-prate" />
+          <input type="range" class="px-range" min="1.6" max="2.2" step="0.1" value="${prof.proteinPerKg}" id="set-prate" aria-label="${esc(t.proteinRateLabel)}" />
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;" id="set-p-presets">
             ${[1.6, 1.8, 2.0, 2.2].map(v => `<button type="button" class="chip ${Number(prof.proteinPerKg)===v?'active':''}" data-pr="${v}" style="justify-content:center;padding:5px 4px;min-height:30px;font-size:12px;">${v.toFixed(1)}</button>`).join('')}
           </div>
@@ -532,11 +541,7 @@
       btn.onclick = () => {
         A.state.chartScale = btn.getAttribute('data-scale');
         el.querySelectorAll('[data-scale]').forEach(b => {
-          const active = b.getAttribute('data-scale') === A.state.chartScale;
-          b.style.fontWeight = active ? '700' : '600';
-          b.style.background = active ? 'var(--card)' : 'transparent';
-          b.style.color = active ? 'var(--text)' : 'var(--muted)';
-          b.style.boxShadow = active ? 'var(--shadow-card)' : 'none';
+          b.classList.toggle('active', b.getAttribute('data-scale') === A.state.chartScale);
         });
         const s2 = getWeightSeries(A.state.chartScale);
         const pd = s2.length >= 2 ? round2(s2[s2.length - 1].w - s2[0].w) : null;
@@ -546,7 +551,11 @@
         A.saveState(true);
       };
     });
-    el.querySelectorAll('[data-slot]').forEach(box => { box.onclick = () => A.triggerPhotoUpload(box.getAttribute('data-slot')); });
+    el.querySelectorAll('[data-slot]').forEach(box => {
+      const upload = () => A.triggerPhotoUpload(box.getAttribute('data-slot'));
+      box.onclick = upload;
+      box.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); upload(); } };
+    });
     document.getElementById('open-journey-btn').onclick = A.openComparisonModal;
     el.querySelectorAll('[data-setlang]').forEach(b => { b.onclick = () => { A.state.lang = b.getAttribute('data-setlang'); A.saveState(); A.renderAll(); }; });
     el.querySelectorAll('[data-settheme]').forEach(b => { b.onclick = () => { A.state.theme = b.getAttribute('data-settheme'); A.applyTheme(); A.saveState(); renderProgress(); }; });
@@ -567,26 +576,39 @@
     if (setAgeEl && setDefEl) {
       setAgeEl.oninput = () => {
         const a = parseNum(setAgeEl.value);
-        const minor = Number.isFinite(a) && a > 0 && a < ADULT_AGE;
-        if (minor) setDefEl.value = '0';
-        setDefEl.disabled = minor;
-        if (setMinorHint) setMinorHint.classList.toggle('hidden', !minor);
+        // Fail-closed: empty, invalid, or < 18 keeps deficit locked
+        const minorOrInvalid = !Number.isFinite(a) || a <= 0 || Math.floor(a) < ADULT_AGE;
+        if (minorOrInvalid) setDefEl.value = '0';
+        setDefEl.disabled = minorOrInvalid;
+        if (setMinorHint) setMinorHint.classList.toggle('hidden', !minorOrInvalid);
       };
     }
 
     document.getElementById('set-save-btn').onclick = () => {
       const actSex = el.querySelector('[data-setsex].active'); if (actSex) prof.sex = actSex.getAttribute('data-setsex');
       const rawEnteredAge = parseNum(document.getElementById('set-age').value);
-      const enteredAge = (isNaN(rawEnteredAge) || !rawEnteredAge) ? 28 : Math.round(rawEnteredAge);
-      const under18 = enteredAge < ADULT_AGE;
-      prof.age = Math.round(clamp(enteredAge, MIN_AGE, 120));
-      prof.height = Math.round(clamp(parseNum(document.getElementById('set-height').value) || 175, 120, 240));
-      prof.startWeight = round2(clamp(parseNum(document.getElementById('set-sw').value) || 80, 25, 350));
-      const newCw = round2(clamp(parseNum(document.getElementById('set-cw').value) || 80, 25, 350));
+      if (!Number.isFinite(rawEnteredAge) || rawEnteredAge <= 0) {
+        A.showToast(T().ageMinErr, null, 3800);
+        return;
+      }
+      const flooredAge = Math.floor(rawEnteredAge);
+      const rawH = parseNum(document.getElementById('set-height').value);
+      const rawSw = parseNum(document.getElementById('set-sw').value);
+      const rawCw = parseNum(document.getElementById('set-cw').value);
+      const rawTw = parseNum(document.getElementById('set-tw').value);
+      if (!Number.isFinite(rawH) || rawH < 120 || rawH > 240) { A.showToast(A.state.lang === 'ru' ? 'Рост: 120–240 см' : 'Height: 120–240 cm'); return; }
+      if (!Number.isFinite(rawSw) || rawSw < 25 || rawSw > 350 || !Number.isFinite(rawCw) || rawCw < 25 || rawCw > 350 || !Number.isFinite(rawTw) || rawTw < 25 || rawTw > 350) {
+        A.showToast(t.weightRangeErr); return;
+      }
+      const under18 = flooredAge < ADULT_AGE;
+      prof.age = clamp(flooredAge, MIN_AGE, 120);
+      prof.height = Math.round(rawH);
+      prof.startWeight = round2(rawSw);
+      const newCw = round2(rawCw);
       const prevDisplayCw = round2(getLatestWeight() || prof.currentWeight);
       prof.currentWeight = newCw;
       if (newCw !== prevDisplayCw) A.state.weights[todayISO()] = newCw;
-      prof.targetWeight = round2(clamp(parseNum(document.getElementById('set-tw').value) || 70, 25, 350));
+      prof.targetWeight = round2(rawTw);
       prof.pal = clamp(parseNum(document.getElementById('set-pal').value) || 1.55, 1.1, 2.5);
       const defVal = parseNum(document.getElementById('set-def').value);
       prof.deficitPct = under18 ? 0 : (isNaN(defVal) ? 20 : clamp(defVal, 0, 35));
@@ -615,9 +637,8 @@
   }
 
   async function exportBackup() {
-    A.state.lastManualBackupAt = Date.now();
-    A.saveState(true, true);
-    const jsonStr = JSON.stringify({ app: 'CheckSave', exportedAt: new Date().toISOString(), state: A.state, photos: A.photos }, null, 2);
+    const exportedAt = new Date().toISOString();
+    const jsonStr = JSON.stringify({ app: 'CheckSave', exportedAt, state: A.state, photos: A.photos });
     const filename = `check-save-backup-${todayISO()}.json`;
     const cap = window.Capacitor;
     if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.Filesystem && cap.Plugins.Share) {
@@ -630,6 +651,8 @@
         }
         if (!uri) throw new Error('no-uri');
         await cap.Plugins.Share.share({ title: filename, dialogTitle: filename, files: [uri] });
+        A.state.lastManualBackupAt = Date.now();
+        A.saveState(true, true);
         A.showToast(T().exportOk);
         return;
       } catch (err) {
@@ -639,6 +662,11 @@
           A.showToast(T().exportErr);
         }
         return;
+      } finally {
+        if (typeof cap.Plugins.Filesystem.deleteFile === 'function') {
+          Promise.resolve(cap.Plugins.Filesystem.deleteFile({ path: filename, directory: 'CACHE' }))
+            .catch(delErr => A.logWarn('nativeExportCleanup', delErr));
+        }
       }
     }
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -646,6 +674,8 @@
     const a = document.createElement('a'); a.href = url; a.download = filename; a.style.display = 'none';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
+    A.state.lastManualBackupAt = Date.now();
+    A.saveState(true, true);
     A.showToast(T().exportOk);
   }
 
@@ -656,20 +686,24 @@
     reader.onerror = () => A.showToast(T().importErr);
     reader.onload = () => {
       try {
-        const data = JSON.parse(reader.result);
+        const rawText = String(reader.result || '');
+        if (!Core.checkJsonDepth(rawText, 32)) throw new Error('json-too-deep');
+        const data = JSON.parse(rawText);
         if (!data || typeof data !== 'object' || !data.state || typeof data.state !== 'object' || !data.state.profile) throw new Error('bad');
         const nextState = A.mergeState(data.state);
         const nextPhotos = sanitizePhotos(data.photos);
-        A.confirmModal(T().importConfirm, async () => {
+        const hasCurrentPhotos = Object.keys(A.photos || {}).length > 0;
+        const hasNextPhotos = Object.keys(nextPhotos).length > 0;
+        const confirmMsg = (hasCurrentPhotos && !hasNextPhotos)
+          ? (A.state.lang === 'ru' ? `${T().importConfirm} Текущие фото прогресса также будут удалены.` : `${T().importConfirm} Existing progress photos will also be cleared.`)
+          : T().importConfirm;
+        A.confirmModal(confirmMsg, async () => {
           A.state = nextState;
           A.photos = nextPhotos;
           await A.storage.idbClear('photos');
           const photoVals = Object.values(A.photos);
-          if (photoVals.length) {
-            for (const p of photoVals) { await A.storage.savePhoto(p, A.photos, true); }
-          } else {
-            await A.storage.writeNativePhotosNow({});
-          }
+          for (const p of photoVals) { await A.storage.idbPut('photos', p); }
+          await A.storage.writeNativePhotosNow(A.photos);
           A.applyTheme(); A.saveState(true, true); A.renderAll(); A.showToast(T().importOk);
         });
       } catch (err) { A.logWarn('backupImport', err); A.showToast(T().importErr); }

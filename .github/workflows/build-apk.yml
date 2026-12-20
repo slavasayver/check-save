@@ -64,6 +64,12 @@ jobs:
           npm test
           npm run check
 
+      - name: Run ESLint
+        run: npx eslint .
+
+      - name: Run TypeScript checkJs
+        run: npx tsc --noEmit
+
       # All third-party actions are pinned to full 40-char commit SHAs.
       - name: Configure release signing (release tags only, when Secrets are set)
         id: signing
@@ -77,10 +83,10 @@ jobs:
           if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 --decode > CheckSave-release.keystore
             {
-              echo "storeFile=../../CheckSave-release.keystore"
-              echo "storePassword=$STORE_PASS"
-              echo "keyAlias=${KEY_ALIAS:-checksave}"
-              echo "keyPassword=$KEY_PASS"
+              printf 'storeFile=../../CheckSave-release.keystore\n'
+              printf 'storePassword=%s\n' "$STORE_PASS"
+              printf 'keyAlias=%s\n' "${KEY_ALIAS:-checksave}"
+              printf 'keyPassword=%s\n' "$KEY_PASS"
             } > android/keystore.properties
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
@@ -116,7 +122,7 @@ jobs:
           sha256sum * > SHA256SUMS.txt
 
       - name: Generate SLSA Build Provenance Attestation
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.signed == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: 'dist/*'

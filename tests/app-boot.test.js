@@ -120,7 +120,6 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
 
   // Capture the internal A object cleanly inside VM via Object.assign spy ONLY in test harness
   let appRef = null;
-  const origRegister = {};
   // Execute all scripts in exact index.html order
   const vmCtx = vm.createContext(ctx);
   for (const rel of scriptSrcs) {
@@ -219,18 +218,81 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
   assert.equal(appRef.state.customFoods[0].id, 'custom_rcp1');
   assert.equal(appRef.state.customFoods[0].ingredients.length, 2, 'recipe ingredients must be preserved');
 
-  // 6) Verify failing Capacitor native export shows exportErr, NOT fake exportOk
+  // 5b) Verify Recipe edit preserves macro snapshot when an ingredient customFood was deleted
+  const rcpDeletedIng = {
+    id: 'custom_rcp2', cat: 'dessert', mode: 'dish',
+    ru: 'Кекс', en: 'Cake', kcal: 250, p: 8, f: 10, c: 32,
+    portions: [{ ru: '1 порция (~100г)', en: '1 serving (~100g)', g: 100 }],
+    ingredients: [
+      { id: 'deleted_cf_99', ru: 'Свой протеин', en: 'Custom whey', grams: 100, kcal100: 400, p100: 80, f100: 5, c100: 8 },
+      { id: 'egg_boiled', ru: 'Яйцо', en: 'Egg', grams: 100, kcal100: 155, p100: 13, f100: 11, c100: 1 }
+    ]
+  };
+  appRef.state.customFoods = [rcpDeletedIng];
+  appRef.openCustomFoodModal(() => {}, rcpDeletedIng);
+  getEl('cf-save').onclick();
+  assert.ok(appRef.state.customFoods[0].kcal > 200, 'deleted ingredient snapshot macros must NOT zero out');
+  assert.equal(appRef.state.customFoods[0].cat, 'dessert', 'editing custom food must preserve category');
+
+  // 5c) Verify dish re-edit strips existing (~250g) suffix instead of doubling it
+  const dish = {
+    id: 'custom_dish1', cat: 'main', mode: 'dish',
+    ru: 'Плов', en: 'Plov', kcal: 180, p: 8, f: 7, c: 22,
+    portions: [{ ru: 'Тарелка (~250г)', en: 'Plate (~250g)', g: 250 }]
+  };
+  appRef.state.customFoods = [dish];
+  appRef.openCustomFoodModal(() => {}, dish);
+  getEl('cf-save').onclick();
+  const savedPortionRu = appRef.state.customFoods[0].portions[0].ru;
+  assert.equal((savedPortionRu.match(/~250/g) || []).length, 1, `double suffix bug: ${savedPortionRu}`);
+
+  // 6) Verify failing Capacitor native export shows exportErr AND does NOT bump lastManualBackupAt
+  appRef.state.lastManualBackupAt = 12345;
   ctx.Capacitor = {
     isNativePlatform: () => true,
     Plugins: {
-      Filesystem: { writeFile: async () => { throw new Error('ENOSPC'); } },
+      Filesystem: { writeFile: async () => { throw new Error('ENOSPC'); }, deleteFile: async () => {} },
       Share: { share: async () => {} }
     }
   };
   await appRef.exportBackup();
   delete ctx.Capacitor;
+  assert.equal(appRef.state.lastManualBackupAt, 12345, 'failed export must NOT update lastManualBackupAt');
   const toastChildren = getEl('toast').children;
   assert.ok(toastChildren.some(ch => ch.textContent && ch.textContent.toLowerCase().includes('fail')), 'must show exportErr toast on native error');
+
+  // 6b) Verify Wave 2: openCustomFoodModal renders Back button when onBack passed + missingRef warning badge
+  const orphanRcp = {
+    id: 'custom_orphan', cat: 'main', mode: 'dish',
+    ru: 'Сборный салат', en: 'Salad', kcal: 120, p: 5, f: 4, c: 12,
+    portions: [{ ru: '1 порция (~200г)', en: '1 serving (~200g)', g: 200 }],
+    ingredients: [{ id: 'gone_forever', ru: 'Старый соус', en: 'Old sauce', grams: 50 }]
+  };
+  appRef.openCustomFoodModal(() => {}, orphanRcp, () => {});
+  assert.ok(getEl('modal-root').innerHTML.includes('cf-back'), 'custom food modal must render back button when onBack supplied');
+  assert.ok(getEl('modal-root').innerHTML.includes('rcp-warn-pill'), 'deleted recipe ingredient without snapshot must show warning pill');
+
+  // 6c) Verify Wave 2: minor-safe copy in protein & calendar info modals and neutral comparison banner
+  appRef.state.profile.age = 16;
+  appRef.state.profile.deficitPct = 0;
+  appRef.state.lang = 'en';
+  appRef.openInfoModal('protein');
+  assert.ok(!getEl('modal-root').innerHTML.toLowerCase().includes('calorie deficit'), 'minor protein modal must not pitch deficit');
+  appRef.openInfoModal('calendar');
+  assert.ok(!getEl('modal-root').innerHTML.toLowerCase().includes('fat loss'), 'minor calendar modal must not pitch fat loss');
+  appRef.openComparisonModal();
+  assert.ok(getEl('modal-root').innerHTML.includes('Δ'), 'minor comparison banner must use neutral delta');
+
+  // 6d) Verify Wave 2: modal opens with dialog ARIA attributes and restores closed state cleanly
+  appRef.openInfoModal('kcal');
+  assert.ok(getEl('modal-root').innerHTML.includes('role="dialog"'), 'modal sheet must expose role=dialog');
+  assert.ok(getEl('modal-root').innerHTML.includes('aria-modal="true"'), 'modal sheet must expose aria-modal=true');
+  appRef.closeModal();
+
+  // 6e) Verify Wave 2: seg-4 uses CSS classes instead of inline style toggles
+  appRef.state.activeTab = 'progress';
+  appRef.renderAll();
+  assert.ok(getEl('tab-progress').innerHTML.includes('seg-4-btn'), 'chart scale buttons should use .seg-4-btn class');
 
   // 7) Cleanup timers
   timers.forEach(clearTimeout);

@@ -9,23 +9,23 @@
     --surface-hi: #E4E7EE;
     --hairline: rgba(15, 23, 42, 0.05);
     --text: #0D0F14;
-    --muted: #7C8292;
+    --muted: #5E6472;
     --ink: #111318;
     --ink-fg: #FFFFFF;
-    --green: #16A34A;
-    --green-soft: rgba(22, 163, 74, 0.11);
+    --green: #15803D;
+    --green-soft: rgba(21, 128, 61, 0.11);
     --protein: #2563EB;
     --protein-soft: rgba(37, 99, 235, 0.11);
-    --fat: #E11D48;
-    --fat-soft: rgba(225, 29, 72, 0.10);
-    --carb: #EA580C;
-    --carb-soft: rgba(234, 88, 12, 0.10);
-    --blue: #2563EB;
-    --blue-soft: rgba(37, 99, 235, 0.12);
+    --fat: #BE123C;
+    --fat-soft: rgba(190, 18, 60, 0.10);
+    --carb: #C2410C;
+    --carb-soft: rgba(194, 65, 12, 0.10);
+    --blue: #1D4ED8;
+    --blue-soft: rgba(29, 78, 216, 0.12);
     --red: #DC2626;
     --red-soft: rgba(220, 38, 38, 0.11);
-    --gold: #D97706;
-    --gold-soft: rgba(217, 119, 6, 0.12);
+    --gold: #B45309;
+    --gold-soft: rgba(180, 83, 9, 0.12);
     --shadow-card: 0 4px 20px rgba(13, 15, 20, 0.038), 0 1px 2px rgba(13, 15, 20, 0.025);
     --shadow-float: 0 12px 34px rgba(13, 15, 20, 0.12), 0 2px 6px rgba(13, 15, 20, 0.04);
     --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -615,3 +615,55 @@
 
 .picker-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .minor-lock-note { margin-top: 4px; color: var(--carb); }
+
+/* Keyboard accessibility & reduced-motion support */
+:focus-visible {
+  outline: 2px solid var(--protein);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Chart scale segmented control & missing recipe ingredient indicator */
+.seg-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 3px;
+  margin-bottom: 10px;
+}
+.seg-4-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 6px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  cursor: pointer;
+}
+.seg-4-btn.active {
+  font-weight: 700;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+.rcp-warn-pill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--red-soft);
+  color: var(--red);
+}

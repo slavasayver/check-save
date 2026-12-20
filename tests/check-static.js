@@ -71,6 +71,19 @@ if (!/android:dataExtractionRules="@xml\/data_extraction_rules"/.test(manifest))
 if (!fs.existsSync(path.join(root, 'android/app/src/main/res/xml/data_extraction_rules.xml'))) {
   errors.push('Missing android/app/src/main/res/xml/data_extraction_rules.xml');
 }
+for (const perm of ['android.permission.CAMERA', 'android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_EXTERNAL_STORAGE']) {
+  if (manifest.includes(perm)) errors.push(`AndroidManifest.xml declares unnecessary permission: ${perm} (use Photo Picker)`);
+}
+const fpXml = fs.readFileSync(path.join(root, 'android/app/src/main/res/xml/file_paths.xml'), 'utf8');
+if (/<external-path\b[^>]*path=["']\.["']/.test(fpXml)) {
+  errors.push('file_paths.xml exposes broad <external-path path=".">');
+}
+const mainAct = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/checksave/app/MainActivity.java'), 'utf8');
+const idxE2E = mainAct.indexOf('EdgeToEdge.enable(this)');
+const idxSuper = mainAct.indexOf('super.onCreate(savedInstanceState)');
+if (idxE2E >= 0 && idxSuper >= 0 && idxE2E > idxSuper) {
+  errors.push('MainActivity.java must call EdgeToEdge.enable(this) BEFORE super.onCreate(savedInstanceState)');
+}
 
 // 5. Validate JSON-LD block & viewport zoom
 const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);

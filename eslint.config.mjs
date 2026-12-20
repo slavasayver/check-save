@@ -1,5 +1,13 @@
 export default [
   {
+    ignores: [
+      "android/**",
+      "node_modules/**",
+      "release_ready/**",
+      "dist/**"
+    ]
+  },
+  {
     files: ["www/**/*.js", "tests/**/*.js"],
     languageOptions: {
       ecmaVersion: 2022,
@@ -15,6 +23,7 @@ export default [
         setTimeout: "readonly",
         clearTimeout: "readonly",
         requestAnimationFrame: "readonly",
+        AbortController: "readonly",
         getComputedStyle: "readonly",
         createImageBitmap: "readonly",
         FileReader: "readonly",
@@ -38,7 +47,7 @@ export default [
       "no-implied-eval": "error",
       "no-new-func": "error",
       "no-empty": ["error", { "allowEmptyCatch": false }],
-      "no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }],
+      "no-unused-vars": ["warn", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
       "eqeqeq": ["warn", "smart"]
     }
   }
