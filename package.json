@@ -1,8 +1,8 @@
 {
   "name": "check-save",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "scripts": {
-    "test": "node --test tests/core.test.js",
+    "test": "node --test tests/core.test.js tests/storage.test.js tests/app-boot.test.js",
     "check": "node tests/check-static.js"
   },
   "keywords": [],

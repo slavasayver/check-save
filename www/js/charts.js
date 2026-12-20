@@ -1,0 +1,264 @@
+// Check Save — Canvas Weight & 7-Day Nutrition Charts
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.CheckSaveCharts = factory();
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  function computeTimeAxisX(series, padL, plotW) {
+    if (!Array.isArray(series) || series.length === 0) return [];
+    if (series.length === 1) return [padL + plotW / 2];
+    const minTs = series[0].ts;
+    const maxTs = series[series.length - 1].ts;
+    const tsSpan = Math.max(86400000, maxTs - minTs);
+    return series.map(pt => padL + ((pt.ts - minTs) / tsSpan) * plotW);
+  }
+
+  function drawWeightChart(opts) {
+    const { canvas, tooltipEl, series, targetWeight, theme, t, esc, dpr = 1 } = opts;
+    if (!canvas) return;
+    const wrap = canvas.parentElement;
+    const rawW = wrap && wrap.clientWidth ? wrap.clientWidth - 20 : 320;
+    const safeDpr = Math.min(2, dpr || 1);
+    const cssW = Math.max(240, rawW);
+    const cssH = 210;
+    canvas.width = cssW * safeDpr;
+    canvas.height = cssH * safeDpr;
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssH + 'px';
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(safeDpr, safeDpr);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const cs = getComputedStyle(document.documentElement);
+    const colLine = cs.getPropertyValue('--surface-hi').trim();
+    const colMuted = cs.getPropertyValue('--muted').trim();
+    const colProt = cs.getPropertyValue('--protein').trim();
+    const colGreen = cs.getPropertyValue('--green').trim();
+    const colCard = cs.getPropertyValue('--card').trim();
+    const colText = cs.getPropertyValue('--text').trim();
+
+    if (!series || series.length < 2) {
+      ctx.fillStyle = colMuted;
+      ctx.font = '500 13px "Golos Text", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(t.need2Weights, cssW / 2, cssH / 2);
+      return;
+    }
+
+    const targetW = Number(targetWeight) || series[series.length - 1].w;
+    const allVals = series.reduce((acc, p) => acc.concat([p.w, p.avg7]), []).concat([targetW]);
+    let minV = Math.min(...allVals);
+    let maxV = Math.max(...allVals);
+    const span = Math.max(2, maxV - minV);
+    minV = Math.floor(minV - span * 0.14);
+    maxV = Math.ceil(maxV + span * 0.14);
+
+    const padL = 38, padR = 12, padT = 16, padB = 24;
+    const plotW = cssW - padL - padR;
+    const plotH = cssH - padT - padB;
+    const xs = computeTimeAxisX(series, padL, plotW);
+    const xAt = i => xs[i];
+    const yAt = v => padT + (1 - (v - minV) / (maxV - minV)) * plotH;
+
+    // Horizontal guide rules
+    ctx.font = '500 10.5px "Golos Text", sans-serif';
+    ctx.fillStyle = colMuted;
+    ctx.textAlign = 'right';
+    for (let g = 0; g <= 4; g++) {
+      const v = minV + ((maxV - minV) * g) / 4;
+      const y = Math.round(yAt(v)) + 0.5;
+      ctx.strokeStyle = colLine;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(cssW - padR, y);
+      ctx.stroke();
+      ctx.fillText(v.toFixed(1), padL - 6, y + 3.5);
+    }
+
+    // Target dashed line
+    const yT = Math.round(yAt(targetW)) + 0.5;
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = colGreen;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(padL, yT);
+    ctx.lineTo(cssW - padR, yT);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = colGreen;
+    ctx.textAlign = 'left';
+    ctx.font = '600 10.5px "Golos Text", sans-serif';
+    ctx.fillText(`${t.targetLine} ${targetW}`, padL + 4, Math.max(12, yT - 5));
+
+    // Daily raw weight polyline
+    const isDark = theme === 'dark';
+    ctx.strokeStyle = isDark ? 'rgba(140, 147, 164, 0.36)' : 'rgba(124, 130, 146, 0.38)';
+    ctx.lineWidth = 1.3;
+    ctx.lineJoin = 'miter';
+    ctx.beginPath();
+    series.forEach((pt, i) => {
+      const x = xAt(i), y = yAt(pt.w);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // 7-day trend area + crisp stroke
+    const areaGrad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+    areaGrad.addColorStop(0, isDark ? 'rgba(59, 130, 246, 0.22)' : 'rgba(37, 99, 235, 0.14)');
+    areaGrad.addColorStop(1, 'rgba(37, 99, 235, 0.0)');
+    ctx.beginPath();
+    series.forEach((pt, i) => {
+      const x = xAt(i), y = yAt(pt.avg7);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.lineTo(xAt(series.length - 1), padT + plotH);
+    ctx.lineTo(xAt(0), padT + plotH);
+    ctx.closePath();
+    ctx.fillStyle = areaGrad;
+    ctx.fill();
+
+    ctx.strokeStyle = colProt;
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    series.forEach((pt, i) => {
+      const x = xAt(i), y = yAt(pt.avg7);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Single endpoint dot
+    const lastIdx = series.length - 1;
+    const lx = xAt(lastIdx), ly = yAt(series[lastIdx].avg7);
+    ctx.fillStyle = colCard;
+    ctx.strokeStyle = colProt;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // X-axis date ticks
+    ctx.fillStyle = colMuted;
+    ctx.font = '500 10.5px "Golos Text", sans-serif';
+    const xTicks = [...new Set([0, Math.floor(lastIdx / 2), lastIdx])];
+    xTicks.forEach((idx, pos) => {
+      ctx.textAlign = pos === 0 ? 'left' : (pos === xTicks.length - 1 ? 'right' : 'center');
+      ctx.fillText(series[idx].date.slice(5), xAt(idx), cssH - 6);
+    });
+
+    if (tooltipEl) {
+      const handlePointer = clientX => {
+        const relX = clientX - canvas.getBoundingClientRect().left;
+        let bestI = 0, bestD = Infinity;
+        series.forEach((_, i) => {
+          const d = Math.abs(xAt(i) - relX);
+          if (d < bestD) { bestD = d; bestI = i; }
+        });
+        const pt = series[bestI];
+        tooltipEl.classList.remove('hidden');
+        tooltipEl.innerHTML = `<div class="semibold" style="color:${colText};">${esc(pt.date)}: ${esc(pt.w)} ${esc(t.kg)}</div><div class="small" style="color:${colProt};">${esc(t.avg7Line)}: ${esc(pt.avg7)} ${esc(t.kg)}</div>`;
+      };
+      canvas.onpointerdown = e => handlePointer(e.clientX);
+      canvas.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
+    }
+  }
+
+  function drawNutritionChart(opts) {
+    const { canvas, tooltipEl, targets, getDayStatus, pad2, t, esc, dpr = 1 } = opts;
+    if (!canvas) return;
+    const wrap = canvas.parentElement;
+    const rawW = wrap && wrap.clientWidth ? wrap.clientWidth - 20 : 320;
+    const safeDpr = Math.min(2, dpr || 1);
+    const cssW = Math.max(240, rawW);
+    const cssH = 160;
+    canvas.width = cssW * safeDpr;
+    canvas.height = cssH * safeDpr;
+    canvas.style.width = cssW + 'px';
+    canvas.style.height = cssH + 'px';
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.scale(safeDpr, safeDpr);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const cs = getComputedStyle(document.documentElement);
+    const colMuted = cs.getPropertyValue('--muted').trim();
+    const colLine = cs.getPropertyValue('--surface-hi').trim();
+    const colGreen = cs.getPropertyValue('--green').trim();
+    const colBlue = cs.getPropertyValue('--blue').trim();
+    const colRed = cs.getPropertyValue('--red').trim();
+    const colGold = cs.getPropertyValue('--gold').trim();
+    const colText = cs.getPropertyValue('--text').trim();
+
+    const days7 = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      days7.push({ iso, label: `${pad2(d.getDate())}`, info: getDayStatus(iso, targets) });
+    }
+    const maxK = Math.max(targets.targetKcal * 1.15, ...days7.map(x => x.info.sum.kcal), 1500);
+    const padL = 10, padR = 10, padT = 18, padB = 22;
+    const plotW = cssW - padL - padR;
+    const plotH = cssH - padT - padB;
+    const slotW = plotW / 7;
+    const barW = Math.min(24, slotW * 0.56);
+
+    const yTarget = padT + (1 - targets.targetKcal / maxK) * plotH;
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = colLine;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(padL, yTarget);
+    ctx.lineTo(cssW - padR, yTarget);
+    ctx.stroke();
+    ctx.restore();
+
+    days7.forEach((d, i) => {
+      const cx = padL + i * slotW + slotW / 2;
+      const val = d.info.sum.kcal;
+      const h = val > 0 ? Math.max(4, (val / maxK) * plotH) : 3;
+      const topY = padT + plotH - h;
+      const color = d.info.status === 'green' ? colGreen : (d.info.status === 'blue' ? colBlue : (d.info.status === 'red' ? colRed : colLine));
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(cx - barW / 2, topY, barW, h, [5, 5, 2, 2]);
+      else ctx.rect(cx - barW / 2, topY, barW, h);
+      ctx.fill();
+      if (d.info.star) {
+        ctx.fillStyle = colGold;
+        ctx.font = '700 10px "Golos Text", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('★', cx, topY - 4);
+      }
+      ctx.fillStyle = colMuted;
+      ctx.font = '500 10.5px "Golos Text", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(d.label, cx, cssH - 6);
+    });
+
+    if (tooltipEl) {
+      const handlePointer = clientX => {
+        const relX = clientX - canvas.getBoundingClientRect().left;
+        const idx = Math.max(0, Math.min(6, Math.floor((relX - padL) / slotW)));
+        const d = days7[idx];
+        tooltipEl.classList.remove('hidden');
+        tooltipEl.innerHTML = `<span class="semibold" style="color:${colText};">${esc(d.iso.slice(5))}: ${esc(d.info.sum.kcal)} ${esc(t.kcal)}</span> · <span style="color:var(--protein);font-weight:600;">${esc(t.pShort)} ${esc(d.info.sum.p)}${esc(t.g)}</span>`;
+      };
+      canvas.onpointerdown = e => handlePointer(e.clientX);
+      canvas.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
+    }
+  }
+
+  return { computeTimeAxisX, drawWeightChart, drawNutritionChart };
+});

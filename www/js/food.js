@@ -1,0 +1,785 @@
+// Check Save — UI Module: food
+(function (root) {
+  'use strict';
+  root.CheckSaveModules = root.CheckSaveModules || {};
+  root.CheckSaveModules.food = function (A) {
+    const { T, Core, esc, round1, clamp, finiteOr, parseNum, formatCountNum, formatUnitLabel, formatApproxUnits, compileFoodQuery, scoreFoodMatch, computeRecipeMacros, sanitizeCustomFoods, MAX_FOOD_GRAMS, MAX_MACRO_PER_100G, MAX_KCAL_PER_100G, nowTimeStr, uid, isValidTime, calcTargets } = A;
+
+  function getAllFoods() { return [...(A.state.customFoods || []), ...(Array.isArray(window.FOOD_DB) ? window.FOOD_DB : [])]; }
+  function getDayData(dateStr) {
+    if (!A.state.days[dateStr]) return { mealTimes: { breakfast: '08:30', lunch: '13:30', snacks: '16:30', dinner: '19:30' }, items: [] };
+    const d = A.state.days[dateStr];
+    if (!d.mealTimes) d.mealTimes = { breakfast: '08:30', lunch: '13:30', snacks: '16:30', dinner: '19:30' };
+    if (!Array.isArray(d.items)) d.items = [];
+    return d;
+  }
+  function ensureDay(dateStr) {
+    if (!A.state.days[dateStr]) A.state.days[dateStr] = { mealTimes: { breakfast: '08:30', lunch: '13:30', snacks: '16:30', dinner: '19:30' }, items: [] };
+    return A.state.days[dateStr];
+  }
+  function stampDayTargets(day, force = false) {
+    if (!day) return;
+    if (!day.targets || force) {
+      const tg = calcTargets();
+      day.targets = { targetKcal: tg.targetKcal, proteinG: tg.proteinG };
+    }
+  }
+  function calcEntryMacros(item) { return Core.calcEntryMacros(item); }
+  function sumDayMacros(dateStr) { return Core.sumDayMacros(A.state.days, dateStr); }
+  function getDayStatus(dateStr, targets = calcTargets()) { return Core.getDayStatus(A.state.days, dateStr, targets); }
+  function foodName(f) { return A.state.lang === 'ru' ? (f.ru || f.en) : (f.en || f.ru); }
+  function pushRecent(id) { A.state.recent = [id, ...A.state.recent.filter(x => x !== id)].slice(0, 25); }
+  function toggleFav(id) { A.state.favorites = A.state.favorites.includes(id) ? A.state.favorites.filter(x => x !== id) : [id, ...A.state.favorites]; A.saveState(true); }
+
+  function deleteFoodWithUndo(dateStr, entryUid, onAfter) {
+    const day = ensureDay(dateStr);
+    const idx = day.items.findIndex(x => x.uid === entryUid);
+    if (idx === -1) return;
+    const removed = { ...day.items[idx] };
+    day.items.splice(idx, 1);
+    A.saveState(true);
+    if (onAfter) onAfter();
+    const shortName = foodName(removed).length > 24 ? foodName(removed).slice(0, 23).trim() + '…' : foodName(removed);
+    A.showToast(`${T().deletedToast}: ${shortName}`, () => {
+      const targetDay = ensureDay(dateStr);
+      targetDay.items.splice(Math.min(idx, targetDay.items.length), 0, removed);
+      A.saveState(true);
+      if (onAfter) onAfter();
+    });
+  }
+
+  function openFoodPicker(dateStr, mealKey, onDone, savedState = null) {
+    const t = T();
+    let mode = (savedState && savedState.mode) || 'all';
+    let cat = (savedState && savedState.cat) || 'all';
+    let query = (savedState && savedState.query) || '';
+    let showLimit = (savedState && savedState.showLimit) || 70;
+    let lastModeRendered = null;
+
+    const syncCategoriesBar = () => {
+      const catMap = mode === 'dish' ? t.catsDish : (mode === 'exact' ? t.catsExact : null);
+      const catsEl = document.getElementById('pk-cats');
+      if (!catMap) {
+        catsEl.classList.add('hidden');
+        catsEl.innerHTML = '';
+        lastModeRendered = mode;
+        return;
+      }
+      catsEl.classList.remove('hidden');
+      if (lastModeRendered !== mode) {
+        catsEl.innerHTML = Object.entries(catMap).map(([k, lbl]) => `<button class="chip ${cat===k?'active':''}" data-cat="${esc(k)}">${esc(lbl)}</button>`).join('');
+        catsEl.classList.remove('view-fade'); void catsEl.offsetWidth; catsEl.classList.add('view-fade');
+        catsEl.querySelectorAll('[data-cat]').forEach(b => {
+          b.onclick = () => {
+            cat = b.getAttribute('data-cat'); showLimit = 70;
+            catsEl.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('active', x === b));
+            if (b.scrollIntoView) b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            renderPickerList();
+          };
+        });
+        const act = catsEl.querySelector('[data-cat].active');
+        if (act && act.scrollIntoView) act.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+        lastModeRendered = mode;
+      } else {
+        catsEl.querySelectorAll('[data-cat]').forEach(x => x.classList.toggle('active', x.getAttribute('data-cat') === cat));
+      }
+    };
+
+    const renderPickerList = (animateList = true) => {
+      syncCategoriesBar();
+      const all = getAllFoods(), q = query.trim();
+      const matchQuery = q ? compileFoodQuery(q) : null;
+      const favSet = new Set(A.state.favorites);
+      const customIdSet = new Set((A.state.customFoods || []).map(cf => cf.id));
+      let list = all.filter(item => {
+        if (mode === 'exact' && item.mode !== 'exact') return false;
+        if (mode === 'dish' && item.mode !== 'dish') return false;
+        if (mode === 'fav' && !favSet.has(item.id)) return false;
+        if (mode === 'recent' && !A.state.recent.includes(item.id)) return false;
+        if (cat !== 'all' && item.cat !== cat) return false;
+        if (matchQuery && !matchQuery(item)) return false;
+        return true;
+      });
+      if (mode === 'recent' && !q) {
+        list.sort((a, b) => A.state.recent.indexOf(a.id) - A.state.recent.indexOf(b.id));
+      } else if (q) {
+        list.sort((a, b) => scoreFoodMatch(b, q, A.state.lang, favSet.has(b.id), A.state.recent.indexOf(b.id))
+          - scoreFoodMatch(a, q, A.state.lang, favSet.has(a.id), A.state.recent.indexOf(a.id)));
+      }
+
+      document.getElementById('pk-count').textContent = `${t.foundCount}: ${list.length}`;
+      const listEl = document.getElementById('pk-list');
+      const bodyEl = document.getElementById('pk-body');
+      if (!list.length) { listEl.innerHTML = `<div class="sub-card muted" style="text-align:center;padding:24px;">${esc(t.noMatches)}</div>`; return; }
+
+      listEl.innerHTML = list.slice(0, showLimit).map(item => {
+        const isFav = favSet.has(item.id);
+        const isCustom = customIdSet.has(item.id);
+        const firstUnit = (item.mode === 'exact' && Array.isArray(item.units) && item.units.length) ? item.units[0] : null;
+        let metaHtml = '';
+        if (firstUnit) {
+          const uShort = A.state.lang === 'ru' ? (firstUnit.shortRu || 'шт') : (firstUnit.shortEn || 'pc');
+          const uKcal = Math.round(item.kcal * firstUnit.g / 100);
+          const uProt = round1(item.p * firstUnit.g / 100);
+          const gStr = formatCountNum(firstUnit.g);
+          metaHtml = `
+            <span>1 ${esc(uShort)} ≈ ${gStr} ${t.g} · ${uKcal} ${t.kcal}</span>
+            <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${uProt}${t.g}</span>
+            <span class="picker-unit-sub">(100${t.g}: ${item.kcal})</span>`;
+        } else {
+          const tag = item.mode === 'dish' ? (A.state.lang==='ru'?'Блюдо':'Dish') : `100 ${t.g}`;
+          metaHtml = `
+            <span>${tag} · ${item.kcal} ${t.kcal}</span>
+            <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${item.p}${t.g}</span>`;
+        }
+        return `
+          <div class="picker-item" data-pick="${esc(item.id)}">
+            <div style="min-width:0;flex:1;">
+              <div class="semibold" style="word-break:break-word;">${esc(foodName(item))}</div>
+              <div class="small muted" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;">
+                ${metaHtml}
+              </div>
+            </div>
+            ${isCustom ? `<button type="button" class="food-del-btn" data-edit-custom="${esc(item.id)}" title="${esc(t.editCustomBtn)}">✎</button><button type="button" class="food-del-btn" data-del-custom="${esc(item.id)}" title="${esc(t.delCustomBtn)}">×</button>` : ''}
+            <button class="fav-btn ${isFav ? 'is-fav' : ''}" data-fav="${esc(item.id)}">★</button>
+          </div>`;
+      }).join('') + (list.length > showLimit ? `<button class="btn" id="pk-more" style="width:100%;margin-top:6px;">${esc(t.showMore)} (${list.length - showLimit})</button>` : '');
+
+      if (animateList) { listEl.classList.remove('view-fade'); void listEl.offsetWidth; listEl.classList.add('view-fade'); }
+
+      listEl.querySelectorAll('[data-fav]').forEach(b => { b.onclick = e => { e.stopPropagation(); toggleFav(b.getAttribute('data-fav')); renderPickerList(false); }; });
+      listEl.querySelectorAll('[data-edit-custom]').forEach(b => {
+        b.onclick = e => {
+          e.stopPropagation();
+          const cid = b.getAttribute('data-edit-custom');
+          const existing = (A.state.customFoods || []).find(cf => cf.id === cid);
+          if (!existing) return;
+          const curState = { mode, cat, query, showLimit, scrollTop: bodyEl ? bodyEl.scrollTop : 0 };
+          openCustomFoodModal(() => openFoodPicker(dateStr, mealKey, onDone, curState), existing);
+        };
+      });
+      listEl.querySelectorAll('[data-del-custom]').forEach(b => {
+        b.onclick = e => {
+          e.stopPropagation();
+          const cid = b.getAttribute('data-del-custom');
+          const idx = (A.state.customFoods || []).findIndex(cf => cf.id === cid);
+          if (idx === -1) return;
+          const removed = A.state.customFoods[idx];
+          A.state.customFoods.splice(idx, 1);
+          A.state.favorites = A.state.favorites.filter(id => id !== cid);
+          A.state.recent = A.state.recent.filter(id => id !== cid);
+          A.saveState(true);
+          renderPickerList(false);
+          const nm = foodName(removed);
+          A.showToast(`${t.deletedToast}: ${nm.length > 22 ? nm.slice(0, 21).trim() + '…' : nm}`, () => {
+            A.state.customFoods.splice(Math.min(idx, A.state.customFoods.length), 0, removed);
+            A.saveState(true);
+            renderPickerList(false);
+          });
+        };
+      });
+      listEl.querySelectorAll('[data-pick]').forEach(el => {
+        el.onclick = () => {
+          const food = all.find(x => x.id === el.getAttribute('data-pick'));
+          const curState = { mode, cat, query, showLimit, scrollTop: bodyEl ? bodyEl.scrollTop : 0 };
+          if (food) openAddFoodDetail(dateStr, mealKey, food, onDone, null, () => openFoodPicker(dateStr, mealKey, onDone, curState));
+        };
+      });
+      const more = document.getElementById('pk-more');
+      if (more) more.onclick = () => { showLimit += 100; renderPickerList(false); };
+    };
+
+    A.openModal(`
+      <div class="modal-head">
+        <div class="bold" style="font-size:17px;">${esc(t.meals[mealKey])}</div>
+        <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+          <button class="btn btn-sm btn-ink" id="pk-custom-btn">${esc(t.addCustom)}</button>
+          <button class="btn btn-icon" id="pk-close" style="margin-left:4px;">×</button>
+        </div>
+      </div>
+      <div style="padding:12px 18px 8px;border-bottom:1px solid var(--hairline);display:flex;flex-direction:column;gap:8px;flex-shrink:0;background:var(--card);">
+        <input type="search" class="input" id="pk-search" value="${esc(query)}" placeholder="${esc(t.searchFood)}" />
+        <div class="h-scroll" id="pk-modes">
+          <button class="chip ${mode==='all'?'active':''}" data-mode="all">${esc(t.modeAll)}</button>
+          <button class="chip ${mode==='exact'?'active':''}" data-mode="exact">${esc(t.modeExact)}</button>
+          <button class="chip ${mode==='dish'?'active':''}" data-mode="dish">${esc(t.modeDish)}</button>
+          <button class="chip ${mode==='fav'?'active':''}" data-mode="fav">★ ${esc(t.modeFav)}</button>
+          <button class="chip ${mode==='recent'?'active':''}" data-mode="recent">${esc(t.modeRecent)}</button>
+        </div>
+        <div class="h-scroll hidden" id="pk-cats"></div>
+        <div class="small muted" id="pk-count"></div>
+      </div>
+      <div class="modal-body" id="pk-body" style="flex:1 1 auto;min-height:0;">
+        <div id="pk-list"></div>
+      </div>`, false);
+
+    document.getElementById('pk-close').onclick = A.closeModal;
+    document.getElementById('pk-custom-btn').onclick = () => {
+      openCustomFoodModal(created => openFoodPicker(dateStr, mealKey, onDone, { mode: (created && created.mode) || 'all', cat: 'all', query: '', showLimit: 70, scrollTop: 0 }));
+    };
+    const searchEl = document.getElementById('pk-search');
+    searchEl.oninput = () => { query = searchEl.value; showLimit = 70; renderPickerList(false); };
+    document.getElementById('pk-modes').querySelectorAll('[data-mode]').forEach(btn => {
+      btn.onclick = () => {
+        mode = btn.getAttribute('data-mode'); cat = 'all'; showLimit = 70;
+        document.getElementById('pk-modes').querySelectorAll('[data-mode]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (btn.scrollIntoView) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        renderPickerList(true);
+      };
+    });
+    renderPickerList(false);
+    if (savedState && savedState.scrollTop) {
+      const bodyEl = document.getElementById('pk-body');
+      if (bodyEl) bodyEl.scrollTop = savedState.scrollTop;
+    }
+    if (!savedState) setTimeout(() => searchEl.focus(), 80);
+  }
+
+  function entryPortionText(it) {
+    if (A.state.lang === 'ru' && it.portionRu) return it.portionRu;
+    if (A.state.lang === 'en' && it.portionEn) return it.portionEn;
+    if (it.portionLabel && it.foodId) {
+      const dbFood = getAllFoods().find(f => f.id === it.foodId);
+      if (dbFood && Array.isArray(dbFood.portions)) {
+        const found = dbFood.portions.find(q => q.ru === it.portionLabel || q.en === it.portionLabel);
+        if (found) return A.state.lang === 'ru' ? found.ru : found.en;
+      }
+    }
+    return it.portionLabel || '';
+  }
+
+  function openAddFoodDetail(dateStr, mealKey, food, onDone, existingEntry = null, onBack = null) {
+    const t = T(), isRu = A.state.lang === 'ru';
+    const isDish = food.mode === 'dish' && Array.isArray(food.portions) && food.portions.length > 0;
+    const units = (!isDish && Array.isArray(food.units) && food.units.length > 0) ? food.units : [];
+    const hasUnits = units.length > 0;
+    const defIdx = isDish ? Math.min(1, food.portions.length - 1) : 0;
+
+    let activeUnitIdx = hasUnits ? 0 : -1; // -1 means grams mode
+    let unitCount = 1;
+    let grams = existingEntry ? existingEntry.grams : (isDish ? food.portions[defIdx].g : (hasUnits ? Math.max(1, Math.round(units[0].g)) : 100));
+    let selPortionRu = existingEntry ? (existingEntry.portionRu || (isDish && existingEntry.portionLabel ? (food.portions.find(q => q.ru===existingEntry.portionLabel || q.en===existingEntry.portionLabel)?.ru || existingEntry.portionLabel) : '')) : (isDish ? food.portions[defIdx].ru : '');
+    let selPortionEn = existingEntry ? (existingEntry.portionEn || (isDish && existingEntry.portionLabel ? (food.portions.find(q => q.ru===existingEntry.portionLabel || q.en===existingEntry.portionLabel)?.en || existingEntry.portionLabel) : '')) : (isDish ? food.portions[defIdx].en : '');
+    let timeVal = existingEntry ? existingEntry.time : (mealKey === 'snacks' ? nowTimeStr() : (getDayData(dateStr).mealTimes[mealKey] || nowTimeStr()));
+
+    // Restore exact unit & count when editing an existing entry
+    if (existingEntry && hasUnits) {
+      const pTxt = (existingEntry.portionRu || existingEntry.portionEn || existingEntry.portionLabel || '');
+      let matched = -1;
+      for (let i = 0; i < units.length; i++) {
+        const u = units[i];
+        const mCnt = pTxt.match(/^([0-9]+(?:\.[0-9]+)?)/);
+        if (mCnt && (pTxt.includes(u.shortRu) || pTxt.includes(u.shortEn))) {
+          const estG = Math.round(Number(mCnt[1]) * u.g);
+          if (Math.abs(estG - existingEntry.grams) <= Math.max(2, u.g * 0.08)) {
+            matched = i;
+            unitCount = Number(mCnt[1]);
+            break;
+          }
+        }
+      }
+      if (matched === -1) activeUnitIdx = -1; // edited as custom grams
+      else activeUnitIdx = matched;
+    } else if (!existingEntry && hasUnits) {
+      const u0 = units[0];
+      unitCount = (Array.isArray(u0.quick) && u0.quick.includes(1)) ? 1 : (u0.quick && u0.quick[0] ? u0.quick[0] : 1);
+      grams = Math.max(1, Math.round(unitCount * u0.g));
+      selPortionRu = formatUnitLabel(unitCount, u0, 'ru');
+      selPortionEn = formatUnitLabel(unitCount, u0, 'en');
+    }
+
+    const renderUnitControlsHtml = () => {
+      if (!hasUnits) return '';
+      const modeChips = units.map((u, i) => {
+        const lbl = isRu ? u.ru : u.en;
+        return `<button type="button" class="chip ${activeUnitIdx === i ? 'active' : ''}" data-uidx="${i}">${esc(lbl)} · ${formatCountNum(u.g)} ${t.g}</button>`;
+      }).join('') + `<button type="button" class="chip ${activeUnitIdx === -1 ? 'active' : ''}" data-uidx="-1">${esc(t.gramsModeChip)}</button>`;
+
+      if (activeUnitIdx >= 0) {
+        const u = units[activeUnitIdx];
+        const uShort = isRu ? (u.shortRu || 'шт') : (u.shortEn || 'pc');
+        const quickList = Array.isArray(u.quick) && u.quick.length ? u.quick : [1, 2, 3, 4, 5];
+        return `
+          <div class="small muted semibold" style="margin-bottom:6px;">${esc(t.measureLabel)}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${modeChips}</div>
+          <div class="unit-stepper-row">
+            <div class="unit-stepper">
+              <button type="button" class="unit-step-btn" id="fd-u-minus">−</button>
+              <input type="number" inputmode="decimal" step="${u.step || 1}" min="0.25" max="100" class="unit-step-inp" id="fd-u-count" value="${formatCountNum(unitCount)}" />
+              <span class="unit-step-unit">${esc(uShort)}</span>
+              <button type="button" class="unit-step-btn" id="fd-u-plus">+</button>
+            </div>
+            <div class="unit-hint" id="fd-u-formula" style="margin:0;"></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+            ${quickList.map(q => `<button type="button" class="chip ${Number(unitCount) === Number(q) ? 'active' : ''}" data-ucnt="${q}">${q === 0.5 ? '½' : formatCountNum(q)} ${esc(uShort)}</button>`).join('')}
+          </div>`;
+      }
+      return `
+        <div class="small muted semibold" style="margin-bottom:6px;">${esc(t.measureLabel)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${modeChips}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+          <button type="button" class="chip" data-addg="50">+50 ${t.g}</button>
+          <button type="button" class="chip" data-addg="100">+100 ${t.g}</button>
+          <button type="button" class="chip" data-addg="150">+150 ${t.g}</button>
+          <button type="button" class="chip" data-addg="200">+200 ${t.g}</button>
+          <button type="button" class="chip" id="fd-reset0">${esc(t.reset0)}</button>
+        </div>`;
+    };
+
+    A.openModal(`
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          ${onBack ? `<button class="btn btn-icon" id="fd-back">←</button>` : ``}
+          <div class="bold" style="font-size:15.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(foodName(food))}</div>
+        </div>
+        <button class="btn btn-icon" id="fd-close">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="fd-controls-wrap">
+          ${isDish ? `
+            <div class="small muted semibold" style="margin-bottom:8px;">${esc(t.portionsLabel)}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;" id="fd-portions">
+              ${food.portions.map((q, idx) => {
+                const lbl = isRu ? q.ru : q.en;
+                const active = existingEntry ? (selPortionRu === q.ru || selPortionEn === q.en || existingEntry.portionLabel === q.ru || existingEntry.portionLabel === q.en) : (idx === defIdx);
+                return `<button type="button" class="chip ${active ? 'active' : ''}" data-pg="${q.g}" data-pru="${esc(q.ru)}" data-pen="${esc(q.en)}">${esc(lbl)}</button>`;
+              }).join('')}
+            </div>
+          ` : (hasUnits ? renderUnitControlsHtml() : `
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+              <button type="button" class="chip" data-addg="50">+50 ${t.g}</button>
+              <button type="button" class="chip" data-addg="100">+100 ${t.g}</button>
+              <button type="button" class="chip" data-addg="150">+150 ${t.g}</button>
+              <button type="button" class="chip" data-addg="200">+200 ${t.g}</button>
+              <button type="button" class="chip" id="fd-reset0">${esc(t.reset0)}</button>
+            </div>
+          `)}
+        </div>
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="form-row" style="margin:0;">
+            <label>${esc(t.grams)}</label>
+            <input type="number" inputmode="decimal" step="1" min="1" class="input" id="fd-grams" value="${grams}" />
+            <div class="unit-hint" id="fd-grams-hint"></div>
+          </div>
+          <div class="form-row" style="margin:0;"><label>${esc(t.timeLabel)}</label><input type="time" class="input" id="fd-time" value="${esc(timeVal)}" /></div>
+        </div>
+        ${existingEntry ? `
+          <div class="form-row" style="margin-bottom:14px;">
+            <label>${esc(t.mealSlotLabel)}</label>
+            <select class="select" id="fd-meal">
+              ${['breakfast', 'lunch', 'snacks', 'dinner'].map(mk => `<option value="${mk}" ${existingEntry.meal === mk ? 'selected' : ''}>${esc(t.meals[mk])}</option>`).join('')}
+            </select>
+          </div>` : ''}
+        <div class="sub-card" id="fd-preview" style="margin-bottom:16px;"></div>
+        <div style="display:flex;gap:10px;">
+          ${existingEntry ? `<button class="btn btn-danger" id="fd-del">${esc(t.delete)}</button>` : ''}
+          <button class="btn btn-ink" id="fd-save" style="flex:1;">${esc(t.saveFull)}</button>
+        </div>
+      </div>`, false);
+
+    const gramsEl = document.getElementById('fd-grams');
+    const timeEl = document.getElementById('fd-time');
+    const prevEl = document.getElementById('fd-preview');
+    const hintEl = document.getElementById('fd-grams-hint');
+    const controlsWrap = document.getElementById('fd-controls-wrap');
+
+    const updatePrev = () => {
+      const gVal = Math.max(0, finiteOr(gramsEl.value, 0));
+      const k = gVal / 100;
+      prevEl.innerHTML = `
+        <div class="row-between">
+          <div style="display:flex;align-items:baseline;gap:5px;"><span style="font-size:26px;font-weight:800;">${Math.round(food.kcal * k)}</span> <span class="small muted">${t.kcal}</span></div>
+          <div class="pill" style="background:var(--protein-soft);color:var(--protein);padding:5px 11px;font-size:13px;">
+            ${esc(t.proteinPriority)}: <b>${round1(food.p * k)} ${t.g}</b>
+          </div>
+        </div>
+        <div class="row-between small muted" style="margin-top:8px;">
+          <span>${esc(t.fats)}: <b style="color:var(--text);">${round1(food.f * k)} ${t.g}</b></span>
+          <span>${esc(t.carbs)}: <b style="color:var(--text);">${round1(food.c * k)} ${t.g}</b></span>
+        </div>`;
+      if (hasUnits) {
+        const refU = activeUnitIdx >= 0 ? units[activeUnitIdx] : units[0];
+        const refShort = isRu ? (refU.shortRu || 'шт') : (refU.shortEn || 'pc');
+        const formulaEl = document.getElementById('fd-u-formula');
+        if (formulaEl && activeUnitIdx >= 0) {
+          formulaEl.innerHTML = `<b>${formatCountNum(unitCount)}</b> × ${formatCountNum(refU.g)} ${t.g} = <b>${Math.round(gVal)} ${t.g}</b>`;
+        }
+        if (hintEl) {
+          if (activeUnitIdx === -1 && gVal > 0) {
+            hintEl.textContent = `≈ ${formatApproxUnits(gVal, refU, A.state.lang)} (1 ${refShort} ≈ ${formatCountNum(refU.g)} ${t.g})`;
+          } else {
+            hintEl.textContent = '';
+          }
+        }
+      }
+    };
+
+    const syncUnitToGrams = () => {
+      if (activeUnitIdx < 0) return;
+      const u = units[activeUnitIdx];
+      const safeCnt = clamp(finiteOr(unitCount, 0), 0, 100);
+      unitCount = safeCnt;
+      grams = safeCnt > 0 ? Math.max(1, Math.round(safeCnt * u.g)) : 0;
+      gramsEl.value = grams;
+      selPortionRu = safeCnt > 0 ? formatUnitLabel(safeCnt, u, 'ru') : '';
+      selPortionEn = safeCnt > 0 ? formatUnitLabel(safeCnt, u, 'en') : '';
+      controlsWrap.querySelectorAll('[data-ucnt]').forEach(b => {
+        b.classList.toggle('active', Number(b.getAttribute('data-ucnt')) === Number(unitCount));
+      });
+      updatePrev();
+    };
+
+    const bindControls = () => {
+      controlsWrap.querySelectorAll('[data-uidx]').forEach(b => {
+        b.onclick = () => {
+          const nextIdx = Number(b.getAttribute('data-uidx'));
+          activeUnitIdx = nextIdx;
+          if (nextIdx >= 0) {
+            const u = units[nextIdx];
+            const curG = finiteOr(gramsEl.value, 0);
+            const approx = curG > 0 ? Math.max(u.step || 1, Math.round((curG / u.g) / (u.step || 1)) * (u.step || 1)) : 1;
+            unitCount = clamp(Math.round(approx * 100) / 100, 0.25, 100);
+            controlsWrap.innerHTML = renderUnitControlsHtml();
+            bindControls();
+            syncUnitToGrams();
+          } else {
+            selPortionRu = ''; selPortionEn = '';
+            controlsWrap.innerHTML = renderUnitControlsHtml();
+            bindControls();
+            updatePrev();
+          }
+        };
+      });
+      const uInp = document.getElementById('fd-u-count');
+      const uMin = document.getElementById('fd-u-minus');
+      const uPlus = document.getElementById('fd-u-plus');
+      if (uInp && activeUnitIdx >= 0) {
+        const step = units[activeUnitIdx].step || 1;
+        uInp.oninput = () => {
+          const v = parseNum(uInp.value);
+          unitCount = Number.isFinite(v) && v >= 0 ? Math.min(100, v) : 0;
+          syncUnitToGrams();
+        };
+        if (uMin) uMin.onclick = () => {
+          const cur = finiteOr(uInp.value, unitCount);
+          unitCount = Math.max(step, Math.round((cur - step) * 100) / 100);
+          uInp.value = formatCountNum(unitCount);
+          syncUnitToGrams();
+        };
+        if (uPlus) uPlus.onclick = () => {
+          const cur = finiteOr(uInp.value, unitCount);
+          unitCount = Math.min(100, Math.round((cur + step) * 100) / 100);
+          uInp.value = formatCountNum(unitCount);
+          syncUnitToGrams();
+        };
+      }
+      controlsWrap.querySelectorAll('[data-ucnt]').forEach(b => {
+        b.onclick = () => {
+          unitCount = Number(b.getAttribute('data-ucnt'));
+          const inp = document.getElementById('fd-u-count');
+          if (inp) inp.value = formatCountNum(unitCount);
+          syncUnitToGrams();
+        };
+      });
+      controlsWrap.querySelectorAll('[data-addg]').forEach(b => {
+        b.onclick = () => {
+          gramsEl.value = Math.max(0, finiteOr(gramsEl.value, 0)) + Number(b.getAttribute('data-addg'));
+          selPortionRu = ''; selPortionEn = '';
+          controlsWrap.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
+          updatePrev();
+        };
+      });
+      const r0 = document.getElementById('fd-reset0');
+      if (r0) r0.onclick = () => {
+        gramsEl.value = 0; selPortionRu = ''; selPortionEn = '';
+        controlsWrap.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
+        updatePrev();
+      };
+      controlsWrap.querySelectorAll('[data-pg]').forEach(b => {
+        b.onclick = () => {
+          controlsWrap.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
+          b.classList.add('active');
+          gramsEl.value = b.getAttribute('data-pg');
+          selPortionRu = b.getAttribute('data-pru');
+          selPortionEn = b.getAttribute('data-pen');
+          updatePrev();
+        };
+      });
+    };
+
+    bindControls();
+    document.getElementById('fd-close').onclick = A.closeModal;
+    const fdBack = document.getElementById('fd-back'); if (fdBack && onBack) fdBack.onclick = onBack;
+    gramsEl.oninput = () => {
+      if (hasUnits && activeUnitIdx >= 0) {
+        activeUnitIdx = -1;
+        controlsWrap.innerHTML = renderUnitControlsHtml();
+        bindControls();
+      }
+      selPortionRu = ''; selPortionEn = '';
+      controlsWrap.querySelectorAll('[data-pg]').forEach(x => x.classList.remove('active'));
+      updatePrev();
+    };
+    const delBtn = document.getElementById('fd-del');
+    if (delBtn && existingEntry) delBtn.onclick = () => { A.closeModal(); deleteFoodWithUndo(dateStr, existingEntry.uid, onDone); };
+    document.getElementById('fd-save').onclick = () => {
+      const rawG = parseNum(gramsEl.value);
+      if (!Number.isFinite(rawG) || rawG <= 0 || rawG > MAX_FOOD_GRAMS) { A.showToast(t.gramsErr); gramsEl.focus(); return; }
+      const g = Math.max(1, Math.round(rawG)), tm = isValidTime(timeEl.value) ? timeEl.value : nowTimeStr(), day = ensureDay(dateStr);
+      const selPortionLabel = isRu ? selPortionRu : selPortionEn;
+      if (existingEntry) {
+        const mealSel = document.getElementById('fd-meal');
+        const nextMeal = (mealSel && ['breakfast', 'lunch', 'snacks', 'dinner'].includes(mealSel.value)) ? mealSel.value : existingEntry.meal;
+        existingEntry.meal = nextMeal;
+        existingEntry.grams = g; existingEntry.time = tm;
+        existingEntry.portionLabel = selPortionLabel;
+        existingEntry.portionRu = selPortionRu; existingEntry.portionEn = selPortionEn;
+      } else {
+        stampDayTargets(day);
+        day.mealTimes[mealKey] = tm;
+        day.items.push({ uid: uid(), foodId: food.id, meal: mealKey, grams: g, time: tm, portionLabel: selPortionLabel, portionRu: selPortionRu, portionEn: selPortionEn, ru: food.ru, en: food.en, kcal100: food.kcal, p100: food.p, f100: food.f, c100: food.c });
+        pushRecent(food.id);
+      }
+      A.saveState(); A.closeModal(); if (onDone) onDone();
+    };
+    updatePrev();
+  }
+
+  function openCustomFoodModal(onCreated, existingFood = null) {
+    const t = T(), isRu = A.state.lang === 'ru';
+    const isEdit = Boolean(existingFood && existingFood.id);
+    const allFoodsCache = getAllFoods();
+    const isRecipeEdit = isEdit && Array.isArray(existingFood.ingredients) && existingFood.ingredients.length >= 2;
+    let cMode = isRecipeEdit ? 'recipe' : (isEdit ? (existingFood.mode === 'dish' ? 'dish' : 'exact') : 'exact');
+    const firstPortion = isEdit && Array.isArray(existingFood.portions) && existingFood.portions[0];
+    const secondPortion = isEdit && Array.isArray(existingFood.portions) && existingFood.portions[1];
+    const firstUnit = isEdit && Array.isArray(existingFood.units) && existingFood.units[0];
+    const restoredRcpItems = isRecipeEdit ? existingFood.ingredients.map(ing => {
+      const ref = allFoodsCache.find(x => x.id === ing.id);
+      return {
+        id: ing.id,
+        ru: (ref && ref.ru) || ing.ru,
+        en: (ref && ref.en) || ing.en,
+        grams: ing.grams,
+        kcal100: ref ? ref.kcal : 0,
+        p100: ref ? ref.p : 0,
+        f100: ref ? ref.f : 0,
+        c100: ref ? ref.c : 0
+      };
+    }) : [];
+    const restoredCookedG = isRecipeEdit ? String((secondPortion && secondPortion.g) || (firstPortion && firstPortion.g) || '') : '';
+    const restoredServings = (isRecipeEdit && secondPortion && firstPortion && firstPortion.g > 0)
+      ? String(Math.max(1, Math.min(20, Math.round(secondPortion.g / firstPortion.g))))
+      : '1';
+    const draft = isEdit ? {
+      ru: existingFood.ru || '', en: existingFood.en || '',
+      pname: firstPortion ? (isRu ? firstPortion.ru : firstPortion.en) : (isRu ? '1 порция' : '1 serving'),
+      pgrams: firstPortion ? String(firstPortion.g) : '100',
+      unitG: firstUnit ? String(firstUnit.g) : '',
+      kcal: firstPortion ? String(Math.round(existingFood.kcal * firstPortion.g / 100)) : String(existingFood.kcal),
+      p: firstPortion ? String(round1(existingFood.p * firstPortion.g / 100)) : String(existingFood.p),
+      f: firstPortion ? String(round1(existingFood.f * firstPortion.g / 100)) : String(existingFood.f),
+      c: firstPortion ? String(round1(existingFood.c * firstPortion.g / 100)) : String(existingFood.c),
+      rcpQuery: '', rcpCookedG: restoredCookedG, rcpServings: restoredServings, rcpItems: restoredRcpItems
+    } : {
+      ru: '', en: '', pname: isRu ? '1 порция' : '1 serving', pgrams: '250', unitG: '',
+      kcal: '180', p: '14', f: '6', c: '16',
+      rcpQuery: '', rcpCookedG: '', rcpServings: '1', rcpItems: []
+    };
+    const saveDraft = () => {
+      const getVal = id => { const el = document.getElementById(id); return el ? el.value : null; };
+      const ru = getVal('cf-ru'); if (ru !== null) draft.ru = ru;
+      const en = getVal('cf-en'); if (en !== null) draft.en = en;
+      const pn = getVal('cf-pname'); if (pn !== null) draft.pname = pn;
+      const pg = getVal('cf-pgrams'); if (pg !== null) draft.pgrams = pg;
+      const ug = getVal('cf-unit-g'); if (ug !== null) draft.unitG = ug;
+      const kc = getVal('cf-kcal'); if (kc !== null) draft.kcal = kc;
+      const pv = getVal('cf-p'); if (pv !== null) draft.p = pv;
+      const fv = getVal('cf-f'); if (fv !== null) draft.f = fv;
+      const cv = getVal('cf-c'); if (cv !== null) draft.c = cv;
+      const rc = getVal('rcp-cooked'); if (rc !== null) draft.rcpCookedG = rc;
+      const rs = getVal('rcp-servings'); if (rs !== null) draft.rcpServings = rs;
+    };
+    const renderCustom = () => {
+      const fieldRu = `<div class="form-row"><label>${esc(t.nameRu)}</label><input class="input" id="cf-ru" value="${esc(draft.ru)}" placeholder="${isRu ? 'Напр. Омлет с сыром' : 'Optional (Cyrillic)'}" /></div>`;
+      const fieldEn = `<div class="form-row"><label>${esc(t.nameEn)}</label><input class="input" id="cf-en" value="${esc(draft.en)}" placeholder="${isRu ? 'Напр. Cheese omelet (опц.)' : 'e.g. Cheese omelet'}" /></div>`;
+      let bodyFields = '';
+      if (cMode === 'recipe') {
+        const rm = computeRecipeMacros(draft.rcpItems, draft.rcpCookedG);
+        const srv = Math.max(1, Math.round(clamp(finiteOr(draft.rcpServings, 1), 1, 20)));
+        const oneSrvG = rm.finalGrams > 0 ? Math.max(10, Math.round(rm.finalGrams / srv)) : 0;
+        bodyFields = `
+          <div class="form-row" style="margin-bottom:8px;">
+            <label>${esc(t.rcpAddIng)}</label>
+            <input type="search" class="input" id="rcp-search" value="${esc(draft.rcpQuery)}" placeholder="${esc(t.rcpSearchPh)}" />
+            <div class="rcp-search-box" id="rcp-results"></div>
+          </div>
+          <div class="rcp-list" id="rcp-list">
+            ${draft.rcpItems.map((it, idx) => `
+              <div class="rcp-row">
+                <div style="min-width:0;flex:1;">
+                  <div class="semibold small" style="word-break:break-word;">${esc(isRu ? it.ru : it.en)}</div>
+                  <div class="small muted">${Math.round(it.kcal100 * it.grams / 100)} ${t.kcal} · ${t.pShort} ${round1(it.p100 * it.grams / 100)}${t.g}</div>
+                </div>
+                <input type="number" min="1" max="5000" step="1" class="input" style="width:74px;padding:6px 8px;text-align:center;" data-rcp-g="${idx}" value="${it.grams}" />
+                <span class="small muted">${t.g}</span>
+                <button type="button" class="food-del-btn" data-rcp-del="${idx}">×</button>
+              </div>`).join('')}
+          </div>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div class="form-row" style="margin:0;"><label>${esc(t.rcpCookedWeight)}</label><input type="number" min="10" step="5" class="input" id="rcp-cooked" value="${esc(draft.rcpCookedG)}" placeholder="${rm.rawGrams || 250}" /></div>
+            <div class="form-row" style="margin:0;"><label>${esc(t.rcpServings)}</label><input type="number" min="1" max="20" step="1" class="input" id="rcp-servings" value="${esc(draft.rcpServings)}" /></div>
+          </div>
+          <div class="sub-card small" id="rcp-summary" style="margin-bottom:12px;">
+            <div class="row-between"><span>${esc(t.rcpTotalLabel)} (${rm.finalGrams} ${t.g}):</span><b>${rm.total.kcal} ${t.kcal} · ${t.pShort} ${rm.total.p}${t.g}</b></div>
+            <div class="row-between muted" style="margin-top:4px;"><span>100 ${t.g}:</span><span>${rm.per100.kcal} ${t.kcal} · ${t.pShort}:${rm.per100.p} ${t.fShort}:${rm.per100.f} ${t.cShort}:${rm.per100.c}</span></div>
+            ${oneSrvG > 0 ? `<div class="muted" style="margin-top:4px;">1 ${isRu ? 'порция' : 'serving'} ≈ ${oneSrvG} ${t.g} (${Math.round(rm.total.kcal / srv)} ${t.kcal})</div>` : ''}
+          </div>`;
+      } else {
+        bodyFields = `
+          ${cMode === 'dish'
+            ? `<div class="grid-2"><div class="form-row"><label>${esc(t.portionName)}</label><input class="input" id="cf-pname" value="${esc(draft.pname)}" /></div><div class="form-row"><label>${esc(t.portionGrams)}</label><input type="number" class="input" id="cf-pgrams" value="${esc(draft.pgrams)}" /></div></div>`
+            : `<div class="form-row"><label>${esc(t.customUnitLabel)}</label><input type="number" step="0.5" min="1" class="input" id="cf-unit-g" value="${esc(draft.unitG)}" placeholder="${esc(t.customUnitPh)}" /></div>`}
+          <div class="small muted semibold" style="margin-bottom:8px;">${esc(cMode==='dish'?t.macrosPerPortion:t.macrosPer100)}</div>
+          <div class="grid-2">
+            <div class="form-row"><label>${esc(t.kcal)}</label><input type="number" step="0.1" class="input" id="cf-kcal" value="${esc(draft.kcal)}" /></div>
+            <div class="form-row"><label>${esc(t.proteinPriority)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-p" value="${esc(draft.p)}" /></div>
+            <div class="form-row"><label>${esc(t.fats)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-f" value="${esc(draft.f)}" /></div>
+            <div class="form-row"><label>${esc(t.carbs)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-c" value="${esc(draft.c)}" /></div>
+          </div>`;
+      }
+      A.openModal(`
+        <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.customTitle)}</div><button class="btn btn-icon" id="cf-x">×</button></div>
+        <div class="modal-body">
+          <div class="${(isEdit && !isRecipeEdit) ? 'grid-2' : 'grid-3'}" style="margin-bottom:12px;">
+            <button type="button" class="chip ${cMode==='exact'?'active':''}" id="cf-m-exact" style="justify-content:center;">${esc(t.customModeExact)}</button>
+            <button type="button" class="chip ${cMode==='dish'?'active':''}" id="cf-m-dish" style="justify-content:center;">${esc(t.customModeDish)}</button>
+            ${(isEdit && !isRecipeEdit) ? '' : `<button type="button" class="chip ${cMode==='recipe'?'active':''}" id="cf-m-recipe" style="justify-content:center;">${esc(t.customModeRecipe)}</button>`}
+          </div>
+          ${isRu ? fieldRu + fieldEn : fieldEn + fieldRu}
+          ${bodyFields}
+          <button class="btn btn-ink" id="cf-save" style="width:100%;margin-top:6px;">${esc(t.saveFull)}</button>
+        </div>`, false);
+
+      document.getElementById('cf-x').onclick = A.closeModal;
+      document.getElementById('cf-m-exact').onclick = () => { saveDraft(); cMode = 'exact'; renderCustom(); };
+      document.getElementById('cf-m-dish').onclick = () => { saveDraft(); cMode = 'dish'; renderCustom(); };
+      const rcpTabBtn = document.getElementById('cf-m-recipe'); if (rcpTabBtn) rcpTabBtn.onclick = () => { saveDraft(); cMode = 'recipe'; renderCustom(); };
+
+      if (cMode === 'recipe') {
+        const srch = document.getElementById('rcp-search');
+        const resBox = document.getElementById('rcp-results');
+        const drawResults = () => {
+          const q = draft.rcpQuery.trim();
+          if (!q) { resBox.innerHTML = ''; return; }
+          const matchFn = compileFoodQuery(q);
+          const hits = allFoodsCache
+            .filter(f => !matchFn || matchFn(f))
+            .sort((a, b) => scoreFoodMatch(b, q, A.state.lang, false, -1) - scoreFoodMatch(a, q, A.state.lang, false, -1))
+            .slice(0, 8);
+          resBox.innerHTML = hits.map(f => {
+            const defU = (f.mode === 'exact' && Array.isArray(f.units) && f.units.length) ? f.units[0] : null;
+            const defG = defU ? Math.max(1, Math.round(defU.g)) : 100;
+            const hint = defU ? `1 ${isRu ? defU.shortRu : defU.shortEn} ≈ ${defG}${t.g}` : `100${t.g}`;
+            return `<button type="button" class="rcp-pick-btn" data-add-ing="${esc(f.id)}" data-add-g="${defG}"><span>${esc(foodName(f))}</span><span class="small muted">+ ${hint}</span></button>`;
+          }).join('');
+          resBox.querySelectorAll('[data-add-ing]').forEach(btn => {
+            btn.onclick = () => {
+              saveDraft();
+              const f = getAllFoods().find(x => x.id === btn.getAttribute('data-add-ing'));
+              if (!f) return;
+              draft.rcpItems.push({
+                id: f.id, ru: f.ru, en: f.en,
+                grams: Number(btn.getAttribute('data-add-g')) || 100,
+                kcal100: f.kcal, p100: f.p, f100: f.f, c100: f.c
+              });
+              draft.rcpQuery = '';
+              renderCustom();
+            };
+          });
+        };
+        srch.oninput = () => { draft.rcpQuery = srch.value; drawResults(); };
+        drawResults();
+        document.querySelectorAll('[data-rcp-del]').forEach(btn => {
+          btn.onclick = () => { saveDraft(); draft.rcpItems.splice(Number(btn.getAttribute('data-rcp-del')), 1); renderCustom(); };
+        });
+        document.querySelectorAll('[data-rcp-g]').forEach(inp => {
+          inp.oninput = () => {
+            const idx = Number(inp.getAttribute('data-rcp-g'));
+            if (draft.rcpItems[idx]) draft.rcpItems[idx].grams = Math.max(1, Math.round(finiteOr(inp.value, 1)));
+          };
+          inp.onchange = () => { saveDraft(); renderCustom(); };
+        });
+        const ckEl = document.getElementById('rcp-cooked'), svEl = document.getElementById('rcp-servings');
+        if (ckEl) ckEl.onchange = () => { saveDraft(); renderCustom(); };
+        if (svEl) svEl.onchange = () => { saveDraft(); renderCustom(); };
+      }
+
+      document.getElementById('cf-save').onclick = () => {
+        saveDraft();
+        const ru = draft.ru.trim(), en = draft.en.trim();
+        let entry = null;
+        if (cMode === 'recipe') {
+          if (draft.rcpItems.length < 2) { A.showToast(t.rcpNeedTwo); return; }
+          const rm = computeRecipeMacros(draft.rcpItems, draft.rcpCookedG);
+          if (!(rm.finalGrams >= 10)) { A.showToast(t.gramsErr); return; }
+          const srv = Math.max(1, Math.round(clamp(finiteOr(draft.rcpServings, 1), 1, 20)));
+          const oneSrvG = Math.max(10, Math.round(rm.finalGrams / srv));
+          const portions = [{ ru: `1 порция (~${oneSrvG}г)`, en: `1 serving (~${oneSrvG}g)`, g: oneSrvG }];
+          if (srv > 1) portions.push({ ru: `Весь рецепт (~${rm.finalGrams}г)`, en: `Whole recipe (~${rm.finalGrams}g)`, g: rm.finalGrams });
+          entry = {
+            id: isEdit ? existingFood.id : ('custom_' + uid()), cat: 'main', mode: 'dish',
+            ru: ru || en || (isRu ? 'Мой рецепт' : 'My recipe'),
+            en: en || ru || 'My recipe',
+            kcal: rm.per100.kcal, p: rm.per100.p, f: rm.per100.f, c: rm.per100.c,
+            portions,
+            ingredients: draft.rcpItems.map(x => ({ id: x.id, ru: x.ru, en: x.en, grams: x.grams }))
+          };
+        } else {
+          const kcal = clamp(finiteOr(draft.kcal, 0), 0, 10000);
+          const p = clamp(finiteOr(draft.p, 0), 0, 2000);
+          const f = clamp(finiteOr(draft.f, 0), 0, 2000);
+          const c = clamp(finiteOr(draft.c, 0), 0, 2000);
+          entry = {
+            id: isEdit ? existingFood.id : ('custom_' + uid()), cat: cMode === 'dish' ? 'main' : 'extras', mode: cMode,
+            ru: ru || en || (isRu ? 'Свой продукт' : 'Custom food'), en: en || ru || 'Custom food',
+            kcal: Math.round(clamp(kcal, 0, MAX_KCAL_PER_100G)),
+            p: round1(clamp(p, 0, MAX_MACRO_PER_100G)),
+            f: round1(clamp(f, 0, MAX_MACRO_PER_100G)),
+            c: round1(clamp(c, 0, MAX_MACRO_PER_100G))
+          };
+          if (cMode === 'dish') {
+            const pg = Math.round(clamp(finiteOr(draft.pgrams, 250), 10, MAX_FOOD_GRAMS));
+            const pLbl = draft.pname.trim() || `${pg}${t.g}`;
+            const mult = 100 / pg;
+            entry.kcal = Math.round(clamp(kcal * mult, 0, MAX_KCAL_PER_100G));
+            entry.p = round1(clamp(p * mult, 0, MAX_MACRO_PER_100G));
+            entry.f = round1(clamp(f * mult, 0, MAX_MACRO_PER_100G));
+            entry.c = round1(clamp(c * mult, 0, MAX_MACRO_PER_100G));
+            entry.portions = [{ ru: `${pLbl} (~${pg}г)`, en: `${pLbl} (~${pg}g)`, g: pg }];
+          } else {
+            const ug = parseNum(draft.unitG);
+            if (Number.isFinite(ug) && ug >= 1 && ug <= MAX_FOOD_GRAMS) {
+              entry.units = [{ ru: '1 шт', en: '1 pc', shortRu: 'шт', shortEn: 'pc', g: round1(ug), step: 1, quick: [1, 2, 3, 4, 5] }];
+            }
+          }
+        }
+        entry = sanitizeCustomFoods([entry])[0] || entry;
+        if (isEdit) {
+          const eIdx = A.state.customFoods.findIndex(cf => cf.id === existingFood.id);
+          if (eIdx >= 0) A.state.customFoods[eIdx] = entry;
+          else A.state.customFoods.unshift(entry);
+        } else {
+          A.state.customFoods.unshift(entry);
+        }
+        A.saveState(); A.closeModal(); if (onCreated) onCreated(entry);
+      };
+    };
+    renderCustom();
+  }
+
+    return { getAllFoods, getDayData, ensureDay, stampDayTargets, calcEntryMacros, sumDayMacros, getDayStatus, foodName, pushRecent, toggleFav, deleteFoodWithUndo, openFoodPicker, entryPortionText, openAddFoodDetail, openCustomFoodModal };
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,377 @@
+// Check Save v1.2.0 — Application Bootstrap & Coordinator
+(function () {
+  'use strict';
+
+  if (typeof window !== 'undefined' && window.NodeList && !NodeList.prototype.forEach) {
+    NodeList.prototype.forEach = Array.prototype.forEach;
+  }
+
+  const Core = window.CheckSaveCore;
+  const ICONS = window.CheckSaveIcons;
+  const I18N = window.CheckSaveI18N;
+  const StorageMod = window.CheckSaveStorage;
+  const Charts = window.CheckSaveCharts;
+  const Photos = window.CheckSavePhotos;
+  const Mods = window.CheckSaveModules;
+
+  if (!Core || !ICONS || !I18N || !StorageMod || !Charts || !Photos || !Mods) {
+    console.error('Check Save: required module failed to load');
+    return;
+  }
+
+  const {
+    MIN_AGE, ADULT_AGE, MAX_BACKUP_BYTES, MAX_PHOTO_DATA_URL_BYTES,
+    MAX_FOOD_GRAMS, MAX_MACRO_PER_100G, MAX_KCAL_PER_100G,
+    pad2, todayISO, dateISOToUTC, parseNum, finiteOr, clamp,
+    round1, round2, fmtW, fmtInt, esc, safeImageUrl, isValidTime, isValidWeight,
+    sanitizePhotos, sanitizeCustomFoods,
+    compileFoodQuery, scoreFoodMatch, formatCountNum, formatUnitLabel, formatApproxUnits,
+    computeWeightPace, computeRecipeMacros
+  } = Core;
+
+  const storage = StorageMod.createStorage({
+    core: Core,
+    localStorage: typeof localStorage !== 'undefined' ? localStorage : null,
+    indexedDB: typeof indexedDB !== 'undefined' ? indexedDB : null,
+    navigator: typeof navigator !== 'undefined' ? navigator : null,
+    getCapacitor: () => (typeof window !== 'undefined' ? window.Capacitor : null),
+    logger: console
+  });
+
+  const nowTimeStr = () => {
+    const d = new Date();
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  function detectDefaultLang() {
+    try {
+      const navLang = ((navigator.language || navigator.userLanguage || '') + '').toLowerCase();
+      if (/^(ru|uk|be|kk)/.test(navLang)) return 'ru';
+      if (navLang) return 'en';
+    } catch (err) {
+      storage.logWarn('detectLang', err);
+    }
+    return 'ru';
+  }
+
+  function defaultState() {
+    return {
+      version: 1,
+      onboarded: false,
+      lang: detectDefaultLang(),
+      theme: 'light',
+      activeTab: 'today',
+      calMonth: todayISO().slice(0, 7),
+      chartScale: '30',
+      lastManualBackupAt: Date.now(),
+      profile: {
+        sex: 'M',
+        age: 28,
+        height: 178,
+        startWeight: 85.0,
+        currentWeight: 85.0,
+        targetWeight: 75.0,
+        startDate: todayISO(),
+        pal: 1.55,
+        deficitPct: 20,
+        proteinPerKg: 1.8,
+        useTargetForProtein: false
+      },
+      weights: {},
+      days: {},
+      customFoods: [],
+      favorites: [],
+      recent: [],
+      prompts: { startDismissed: false, midDismissed: false, finalDismissed: false }
+    };
+  }
+
+  let lsWarnedOnce = false;
+
+  const A = {
+    Core,
+    ICONS,
+    storage,
+    state: defaultState(),
+    photos: {},
+    logWarn: storage.logWarn,
+    MIN_AGE,
+    ADULT_AGE,
+    MAX_BACKUP_BYTES,
+    MAX_PHOTO_DATA_URL_BYTES,
+    MAX_FOOD_GRAMS,
+    MAX_MACRO_PER_100G,
+    MAX_KCAL_PER_100G,
+    pad2,
+    todayISO,
+    dateISOToUTC,
+    parseNum,
+    finiteOr,
+    clamp,
+    round1,
+    round2,
+    fmtW,
+    fmtInt,
+    esc,
+    safeImageUrl,
+    isValidTime,
+    isValidWeight,
+    sanitizePhotos,
+    sanitizeCustomFoods,
+    compileFoodQuery,
+    scoreFoodMatch,
+    formatCountNum,
+    formatUnitLabel,
+    formatApproxUnits,
+    computeWeightPace,
+    computeRecipeMacros,
+    nowTimeStr,
+    uid,
+    T: () => I18N[A.state.lang] || I18N.ru,
+    calcTargets: (prof = A.state.profile) => Core.calcTargets(prof),
+    mergeState: loaded => Core.mergeState(loaded, defaultState()),
+    resetInMemoryState: () => {
+      A.state = defaultState();
+      A.photos = {};
+    },
+    compressImageFile: file => Photos.compressImageFile(file, MAX_PHOTO_DATA_URL_BYTES, storage.logWarn),
+    launchConfetti: Photos.launchConfetti,
+    calcJourneyStats: () => Photos.calcJourneyStats({
+      photos: A.photos,
+      state: A.state,
+      latestWeight: A.getLatestWeight(),
+      Core
+    }),
+    saveState: (silentToast = false, immediateNative = false) => {
+      const { lsOk, idbOkPromise } = storage.saveState(A.state, immediateNative);
+      if (!lsOk) {
+        idbOkPromise.then(idbOk => {
+          if (!idbOk && !lsWarnedOnce) {
+            lsWarnedOnce = true;
+            A.showToast(
+              A.state.lang === 'ru'
+                ? 'Не удалось сохранить данные (недостаточно памяти). Сделайте экспорт JSON.'
+                : 'Storage quota exceeded. Please export a JSON backup.',
+              null,
+              4800
+            );
+          }
+        });
+      }
+      A.flashStatusSaved(!silentToast);
+    },
+    drawWeightChart: () => Charts.drawWeightChart({
+      canvas: document.getElementById('weight-chart-canvas'),
+      tooltipEl: document.getElementById('chart-tooltip'),
+      series: A.getWeightSeries(A.state.chartScale),
+      targetWeight: A.state.profile.targetWeight,
+      theme: A.state.theme,
+      t: A.T(),
+      esc,
+      dpr: window.devicePixelRatio || 1
+    }),
+    drawNutritionChart: () => Charts.drawNutritionChart({
+      canvas: document.getElementById('nutrition-chart-canvas'),
+      tooltipEl: document.getElementById('nutr-tooltip'),
+      targets: A.calcTargets(),
+      getDayStatus: A.getDayStatus,
+      pad2,
+      t: A.T(),
+      esc,
+      dpr: window.devicePixelRatio || 1
+    })
+  };
+
+  Object.assign(A, Mods.modals(A));
+  Object.assign(A, Mods.food(A));
+  Object.assign(A, Mods.views(A));
+  Object.assign(A, Mods.onboarding(A));
+
+  function syncNativeStatusBar() {
+    const cap = window.Capacitor;
+    if (!cap || !cap.Plugins || !cap.Plugins.StatusBar) return;
+    const isDark = A.state.theme === 'dark';
+    const bg = isDark ? '#0D0F14' : '#F6F7FA';
+    try {
+      cap.Plugins.StatusBar.setOverlaysWebView({ overlay: true });
+    } catch (err) {
+      storage.logWarn('statusBarOverlay', err);
+    }
+    try {
+      cap.Plugins.StatusBar.setBackgroundColor({ color: bg });
+      cap.Plugins.StatusBar.setStyle({ style: isDark ? 'DARK' : 'LIGHT' });
+    } catch (err) {
+      storage.logWarn('statusBarStyle', err);
+    }
+  }
+
+  function applyTheme() {
+    const th = A.state.theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', th);
+    document.documentElement.lang = A.state.lang === 'en' ? 'en' : 'ru';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = th === 'dark' ? '#0D0F14' : '#F6F7FA';
+    syncNativeStatusBar();
+  }
+
+  function renderShell() {
+    const t = A.T();
+    const activeName = A.state.activeTab === 'today' ? t.navToday : (A.state.activeTab === 'calendar' ? t.navCalendar : t.navProgress);
+    document.getElementById('hdr-title').textContent = activeName;
+    document.getElementById('hdr-status').textContent = t.hdrSubDefault;
+    document.documentElement.lang = A.state.lang === 'en' ? 'en' : 'ru';
+    document.getElementById('hdr-lang-btn').textContent = A.state.lang.toUpperCase();
+    document.getElementById('hdr-theme-btn').innerHTML = A.state.theme === 'dark' ? ICONS.sun(15) : ICONS.moon(15);
+    document.getElementById('hdr-save-btn').innerHTML = ICONS.save(14);
+
+    const nav = document.getElementById('bottom-nav');
+    nav.innerHTML = `
+      <button class="nav-btn ${A.state.activeTab==='today'?'active':''}" data-nav="today"><span class="nav-inner">${ICONS.today(19)}<span>${esc(t.navToday)}</span></span></button>
+      <button class="nav-btn ${A.state.activeTab==='calendar'?'active':''}" data-nav="calendar"><span class="nav-inner">${ICONS.calendar(19)}<span>${esc(t.navCalendar)}</span></span></button>
+      <button class="nav-btn ${A.state.activeTab==='progress'?'active':''}" data-nav="progress"><span class="nav-inner">${ICONS.progress(19)}<span>${esc(t.navProgress)}</span></span></button>`;
+    nav.querySelectorAll('[data-nav]').forEach(btn => {
+      btn.onclick = () => {
+        const nextTab = btn.getAttribute('data-nav');
+        if (nextTab === A.state.activeTab) {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
+        }
+        A.state.activeTab = nextTab;
+        renderAll();
+        window.scrollTo(0, 0);
+      };
+    });
+
+    document.getElementById('tab-today').classList.toggle('hidden', A.state.activeTab !== 'today');
+    document.getElementById('tab-calendar').classList.toggle('hidden', A.state.activeTab !== 'calendar');
+    document.getElementById('tab-progress').classList.toggle('hidden', A.state.activeTab !== 'progress');
+  }
+
+  function renderAll() {
+    renderShell();
+    if (A.state.activeTab === 'today') A.renderToday(false);
+    else if (A.state.activeTab === 'calendar') A.renderCalendar();
+    else if (A.state.activeTab === 'progress') A.renderProgress();
+  }
+
+  A.applyTheme = applyTheme;
+  A.renderAll = renderAll;
+
+  function playIntro(onIntroDone) {
+    const t = A.T();
+    const intro = document.getElementById('intro-screen');
+    const logoEl = document.getElementById('intro-logo');
+    logoEl.innerHTML = '<div class="intro-mark-shine"></div>' +
+      '<svg width="52" height="52" viewBox="0 0 24 24" fill="none">' +
+      '<circle class="mark-ring" cx="12" cy="12" r="9.4" stroke="#FFFFFF" stroke-width="1.65" stroke-opacity="0.72"/>' +
+      '<path class="mark-tick" d="M8.1 12.25 10.9 15.05 16.05 9.15" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '</svg>';
+    document.getElementById('intro-title').textContent = t.appTitle;
+    document.getElementById('intro-tagline').textContent = t.tagline;
+    const skipBtn = document.getElementById('intro-skip-btn');
+    skipBtn.textContent = t.skipIntro;
+    let done = false;
+    let tExit = null;
+    let tHide = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(tExit);
+      clearTimeout(tHide);
+      intro.classList.add('is-exiting');
+      tHide = setTimeout(() => {
+        intro.classList.add('hidden');
+        onIntroDone();
+      }, 280);
+    };
+    skipBtn.onclick = finish;
+    tExit = setTimeout(finish, 1850);
+  }
+
+  function initCapacitorBackButton() {
+    const cap = window.Capacitor;
+    if (!cap || !cap.Plugins || !cap.Plugins.App || !cap.Plugins.App.addListener) return;
+    try {
+      cap.Plugins.App.addListener('backButton', () => {
+        const modal = document.getElementById('modal-root');
+        if (!modal.classList.contains('hidden')) {
+          A.closeModal();
+          return;
+        }
+        if (A.state.activeTab !== 'today') {
+          A.state.activeTab = 'today';
+          renderAll();
+          return;
+        }
+        cap.Plugins.App.exitApp();
+      });
+    } catch (err) {
+      storage.logWarn('backButton', err);
+    }
+  }
+
+  document.getElementById('hdr-theme-btn').onclick = () => {
+    A.state.theme = A.state.theme === 'dark' ? 'light' : 'dark';
+    applyTheme();
+    A.saveState();
+    renderAll();
+  };
+  document.getElementById('hdr-lang-btn').onclick = () => {
+    A.state.lang = A.state.lang === 'ru' ? 'en' : 'ru';
+    A.saveState();
+    renderAll();
+  };
+  document.getElementById('hdr-save-btn').onclick = () => A.saveState(false, true);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') storage.flushNativePending(A.state, A.photos);
+  });
+  window.addEventListener('pagehide', () => storage.flushNativePending(A.state, A.photos));
+  try {
+    const capApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (capApp && capApp.addListener) {
+      capApp.addListener('appStateChange', st => {
+        if (st && st.isActive === false) storage.flushNativePending(A.state, A.photos);
+      });
+    }
+  } catch (err) {
+    storage.logWarn('appStateChange', err);
+  }
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const modal = document.getElementById('modal-root');
+      if (modal && !modal.classList.contains('hidden')) A.closeModal();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (A.state.activeTab === 'progress') {
+      A.drawWeightChart();
+      A.drawNutritionChart();
+    }
+  });
+
+  (async function boot() {
+    let introDone;
+    const introFinished = new Promise(resolve => { introDone = resolve; });
+    playIntro(introDone);
+    const loaded = await storage.loadAllData(defaultState());
+    A.state = loaded.state;
+    A.photos = loaded.photos;
+    let recovered = null;
+    if (!A.state.onboarded) recovered = await storage.tryReadNativeRecovery();
+    applyTheme();
+    initCapacitorBackButton();
+    renderAll();
+    await introFinished;
+    if (!A.state.onboarded) {
+      if (recovered) A.openRecoveryModal(recovered);
+      else A.showOnboarding();
+    }
+    const isNativeCap = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    if (!isNativeCap && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('sw.js').catch(err => storage.logWarn('swRegister', err));
+    }
+  })();
+})();

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.0 (2026-12-20)
+### Architecture & Security Hardening
+- **Modular zero-bundler architecture:** decomposed the 3,665-line `www/index.html` monolith into a 144-line semantic shell (`6 KB`) plus `www/styles.css` and 10 focused modules under `www/js/` (`icons.js`, `i18n.js`, `storage.js`, `charts.js`, `photos.js`, `modals.js`, `food.js`, `views.js`, `onboarding.js`, `app.js`). Zero inline `<script>` and zero inline `<style>`.
+- **Strict Content Security Policy (CSP):** enforced `default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'` directly in `www/index.html` (defense-in-depth alongside zero `INTERNET` permission on Android).
+- **Split private native auto-backup (`www/js/storage.js`):** extracted a UMD, Node-testable persistence module that separates lightweight `CheckSave/state-backup.json` from heavy `CheckSave/photos-backup.json` (photos are no longer re-serialized on every meal/theme edit), preserves read-only migration from legacy `autosave.json`, prevents reset resurrection races, and removes all silent empty `catch {}` blocks in favor of structured `logWarn()` diagnostics.
+- **Adaptive photo compression (`www/js/photos.js`):** progressively steps down dimensions/JPEG quality if needed so every photo stays within the 4 MB backup budget.
+- **Full recipe editing:** editing a saved multi-ingredient recipe now restores its full `ingredients` list, cooked weight, and servings count and updates the recipe in place (instead of creating duplicates or stripping ingredients).
+- **Proportional time-axis helper (`www/js/charts.js`):** extracted `computeTimeAxisX()` and added UTC-safe `calcJourneyStats()`.
+- **Expanded verification & tooling:** added `tests/storage.test.js` (5 persistence/race/migration/timeout tests), `tests/app-boot.test.js` (full VM integration boot of all 13 scripts in `index.html` order), upgraded `tests/check-static.js` to enforce CSP + zero inline scripts/styles + zero empty catches + full SW precache coverage; added `// @ts-check` JSDoc typing, `tsconfig.json`, `eslint.config.mjs`, `.editorconfig`, and `.github/dependabot.yml`.
+- Bumped Service Worker cache to `check-save-v1.2.0` precaching all modular JS/CSS assets.
+
 ## v1.1.2 (2026-12-20)
 ### Security & Critical Bug Fixes
 - **Fixed 16–17 age protection bypass:** `Core.sanitizeProfile()`, onboarding (`showOnboarding()`), and Settings no longer overwrite ages `16–17` to `18`. Ages `16–17` now persist properly and remain permanently locked to Maintenance (`0%`, TDEE) with disabled deficit selector; calorie deficits (`-15% / -20% / -25%`) require `18+`.

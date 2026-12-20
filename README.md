@@ -22,7 +22,7 @@
 Built by an indie developer (**slavasayver**) while losing weight and getting tired of bloated calorie apps locked behind subscriptions, ads, and mandatory cloud accounts.
 
 - **100% Offline & Private:** Zero servers, zero ads, zero analytics SDKs, and **no `INTERNET` permission** in `AndroidManifest.xml`. All food logs, weight history, and transformation photos stay locally on your device (`localStorage`, `IndexedDB`, and local Android backups).
-- **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%`, all capped at `-600 kcal/day`) with **16+ age support (16–17 maintenance-only, calorie deficits strictly 18+)** and safety floors (`1200 kcal` F / `1500 kcal` M).
+- **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%`, all capped at `-600 kcal/day`) with **16+ maintenance-only / 18+ adult-only deficit protection** and safety floors (`1200 kcal` F / `1500 kcal` M).
 - **Protein Priority (`1.6–2.2 g/kg`):** Protects lean muscle during a cut and keeps you full, with optional target-weight basis for high BMI and built-in `(i)` explainers.
 - **606+ Built-In Foods & Dishes with Household Units:** 489 exact ingredients (342 with instant **piece / egg size / slice / cup / tbsp / scoop / pack** counters + live gram conversion!) and 117 dishes with portions, smart token search, 1-tap **"Copy yesterday"** for empty meals, custom food creator (with optional unit weight), Favorites, and Recent history.
 - **7-Day Weight Trend, Pace & Honest Calendar:** Rolling 7-day moving average chart with **trend pace (`kg/wk`) & ETA to goal**, plus a color-coded calendar with Gold Stars (`★`) and **per-day target snapshots** so changing your goal never recolors past days.
@@ -78,7 +78,7 @@ cd android && ./gradlew assembleRelease   # Windows: gradlew.bat assembleRelease
 ---
 
 ## Verification & Tests
-Core calculations (`www/core.js`), backup/XSS sanitizers, food database integrity (`www/database.js`), and static metadata are covered by zero-dependency Node.js tests:
+Core calculations (`www/core.js`), persistence/recovery (`www/js/storage.js`), full modular app boot (`www/index.html` + `www/js/*`), food database integrity (`www/database.js`), strict CSP, and static security metadata are covered by zero-dependency Node.js tests:
 ```bash
 npm test
 npm run check

@@ -410,3 +410,16 @@ test('v1.1.2 regression: compileFoodQuery matches matchesFoodQuery identically',
     }
   }
 });
+
+test('v1.2.0 charts: computeTimeAxisX spaces gaps proportionally to real time', () => {
+  const { computeTimeAxisX } = require('../www/js/charts.js');
+  const series = [
+    { ts: Date.UTC(2026, 11, 1) },
+    { ts: Date.UTC(2026, 11, 2) },
+    { ts: Date.UTC(2026, 11, 11) }
+  ];
+  const xs = computeTimeAxisX(series, 0, 100);
+  assert.equal(xs[0], 0);
+  assert.equal(xs[1], 10); // 1 day out of 10 = 10%
+  assert.equal(xs[2], 100);
+});
