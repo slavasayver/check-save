@@ -1,4 +1,4 @@
-// Check Save v1.2.1 — Application Bootstrap & Coordinator
+// Check Save v1.2.2 — Application Bootstrap & Coordinator
 (function () {
   'use strict';
 
@@ -29,10 +29,15 @@
     computeWeightPace, computeRecipeMacros
   } = Core;
 
+  const safeGetGlobal = name => {
+    try { return typeof globalThis !== 'undefined' && globalThis[name] ? globalThis[name] : null; }
+    catch { return null; }
+  };
+
   const storage = StorageMod.createStorage({
     core: Core,
-    localStorage: typeof localStorage !== 'undefined' ? localStorage : null,
-    indexedDB: typeof indexedDB !== 'undefined' ? indexedDB : null,
+    localStorage: safeGetGlobal('localStorage'),
+    indexedDB: safeGetGlobal('indexedDB'),
     navigator: typeof navigator !== 'undefined' ? navigator : null,
     getCapacitor: () => (typeof window !== 'undefined' ? window.Capacitor : null),
     logger: console
@@ -42,7 +47,7 @@
     const d = new Date();
     return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   };
-  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const uid = () => (typeof Core.makeUid === 'function' ? Core.makeUid() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)));
 
   function detectDefaultLang() {
     try {
@@ -235,9 +240,9 @@
 
     const nav = document.getElementById('bottom-nav');
     nav.innerHTML = `
-      <button class="nav-btn ${A.state.activeTab==='today'?'active':''}" data-nav="today"><span class="nav-inner">${ICONS.today(19)}<span>${esc(t.navToday)}</span></span></button>
-      <button class="nav-btn ${A.state.activeTab==='calendar'?'active':''}" data-nav="calendar"><span class="nav-inner">${ICONS.calendar(19)}<span>${esc(t.navCalendar)}</span></span></button>
-      <button class="nav-btn ${A.state.activeTab==='progress'?'active':''}" data-nav="progress"><span class="nav-inner">${ICONS.progress(19)}<span>${esc(t.navProgress)}</span></span></button>`;
+      <button class="nav-btn ${A.state.activeTab==='today'?'active':''}" data-nav="today"${A.state.activeTab==='today'?' aria-current="page"':''}><span class="nav-inner">${ICONS.today(19)}<span>${esc(t.navToday)}</span></span></button>
+      <button class="nav-btn ${A.state.activeTab==='calendar'?'active':''}" data-nav="calendar"${A.state.activeTab==='calendar'?' aria-current="page"':''}><span class="nav-inner">${ICONS.calendar(19)}<span>${esc(t.navCalendar)}</span></span></button>
+      <button class="nav-btn ${A.state.activeTab==='progress'?'active':''}" data-nav="progress"${A.state.activeTab==='progress'?' aria-current="page"':''}><span class="nav-inner">${ICONS.progress(19)}<span>${esc(t.navProgress)}</span></span></button>`;
     nav.querySelectorAll('[data-nav]').forEach(btn => {
       btn.onclick = () => {
         const nextTab = btn.getAttribute('data-nav');
@@ -378,9 +383,12 @@
     let introDone;
     const introFinished = new Promise(resolve => { introDone = resolve; });
     playIntro(introDone);
-    const loaded = await storage.loadAllData(defaultState());
+    const loaded = await storage.loadAllData(defaultState(), A.getReservedFoodIds());
     A.state = loaded.state;
     A.photos = loaded.photos;
+    if (typeof storage.cleanupCacheBackups === 'function') {
+      storage.cleanupCacheBackups(86400000).catch(err => storage.logWarn('bootCleanupCache', err));
+    }
     let recovered = null;
     if (!A.state.onboarded) recovered = await storage.tryReadNativeRecovery();
     applyTheme();

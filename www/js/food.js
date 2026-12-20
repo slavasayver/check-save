@@ -165,6 +165,8 @@
           const idx = (A.state.customFoods || []).findIndex(cf => cf.id === cid);
           if (idx === -1) return;
           const removed = A.state.customFoods[idx];
+          const favIdx = A.state.favorites.indexOf(cid);
+          const recIdx = A.state.recent.indexOf(cid);
           const usedInRecipes = (A.state.customFoods || []).some(cf => cf.id !== cid && Array.isArray(cf.ingredients) && cf.ingredients.some(ing => ing.id === cid));
           A.state.customFoods.splice(idx, 1);
           A.state.favorites = A.state.favorites.filter(id => id !== cid);
@@ -175,6 +177,8 @@
           const delMsg = `${t.deletedToast}: ${nm.length > 22 ? nm.slice(0, 21).trim() + '…' : nm}` + (usedInRecipes ? (A.state.lang === 'ru' ? ' (используется в рецепте)' : ' (used in a recipe)') : '');
           A.showToast(delMsg, () => {
             A.state.customFoods.splice(Math.min(idx, A.state.customFoods.length), 0, removed);
+            if (favIdx >= 0 && !A.state.favorites.includes(cid)) A.state.favorites.splice(Math.min(favIdx, A.state.favorites.length), 0, cid);
+            if (recIdx >= 0 && !A.state.recent.includes(cid)) A.state.recent.splice(Math.min(recIdx, A.state.recent.length), 0, cid);
             A.saveState(true);
             renderPickerList(false);
           });
@@ -552,6 +556,7 @@
         existingEntry.portionLabel = selPortionLabel;
         existingEntry.portionRu = selPortionRu; existingEntry.portionEn = selPortionEn;
       } else {
+        if (day.items.length >= (A.Core.MAX_ITEMS_PER_DAY || 200)) { A.showToast(t.gramsErr); return; }
         stampDayTargets(day);
         day.mealTimes[mealKey] = tm;
         day.items.push({ uid: uid(), foodId: food.id, meal: mealKey, grams: g, time: tm, portionLabel: selPortionLabel, portionRu: selPortionRu, portionEn: selPortionEn, ru: food.ru, en: food.en, kcal100: food.kcal, p100: food.p, f100: food.f, c100: food.c });
@@ -782,27 +787,39 @@
           const oneSrvG = Math.max(1, Math.round(rm.finalGrams / srv));
           const portions = [{ ru: `1 порция (~${oneSrvG}г)`, en: `1 serving (~${oneSrvG}g)`, g: oneSrvG }];
           if (srv > 1) portions.push({ ru: `Весь рецепт (~${rm.finalGrams}г)`, en: `Whole recipe (~${rm.finalGrams}g)`, g: rm.finalGrams });
+          const dishCats = t.catsDish || {};
+          const prevDishCat = (isEdit && existingFood.cat)
+            ? ((existingFood.mode === 'dish' || (Object.prototype.hasOwnProperty.call(dishCats, existingFood.cat) && existingFood.cat !== 'all')) ? existingFood.cat : 'main')
+            : 'main';
           entry = {
             id: isEdit ? existingFood.id : ('custom_' + uid()),
-            cat: (isEdit && existingFood.cat) ? existingFood.cat : 'main',
+            cat: prevDishCat,
             mode: 'dish',
             ru: ru || en || (isRu ? 'Мой рецепт' : 'My recipe'),
             en: en || ru || 'My recipe',
             kcal: rm.per100.kcal, p: rm.per100.p, f: rm.per100.f, c: rm.per100.c,
             portions,
-            ingredients: draft.rcpItems.map(x => ({
-              id: x.id, ru: x.ru, en: x.en, grams: x.grams,
-              kcal100: x.kcal100, p100: x.p100, f100: x.f100, c100: x.c100
-            }))
+            ingredients: draft.rcpItems.map(x => {
+              const ingObj = { id: x.id, ru: x.ru, en: x.en, grams: x.grams };
+              if (!x.missingRef) {
+                ingObj.kcal100 = x.kcal100; ingObj.p100 = x.p100; ingObj.f100 = x.f100; ingObj.c100 = x.c100;
+              }
+              return ingObj;
+            })
           };
         } else {
           const kcal = clamp(finiteOr(draft.kcal, 0), 0, 10000);
           const p = clamp(finiteOr(draft.p, 0), 0, 2000);
           const f = clamp(finiteOr(draft.f, 0), 0, 2000);
           const c = clamp(finiteOr(draft.c, 0), 0, 2000);
+          const targetCats = cMode === 'dish' ? (t.catsDish || {}) : (t.catsExact || {});
+          const fallbackCat = cMode === 'dish' ? 'main' : 'extras';
+          const resolvedCat = (isEdit && existingFood.cat)
+            ? ((existingFood.mode === cMode || (Object.prototype.hasOwnProperty.call(targetCats, existingFood.cat) && existingFood.cat !== 'all')) ? existingFood.cat : fallbackCat)
+            : fallbackCat;
           entry = {
             id: isEdit ? existingFood.id : ('custom_' + uid()),
-            cat: (isEdit && existingFood.cat) ? existingFood.cat : (cMode === 'dish' ? 'main' : 'extras'),
+            cat: resolvedCat,
             mode: cMode,
             ru: ru || en || (isRu ? 'Свой продукт' : 'Custom food'), en: en || ru || 'Custom food',
             kcal: Math.round(clamp(kcal, 0, MAX_KCAL_PER_100G)),
@@ -838,6 +855,7 @@
           if (eIdx >= 0) A.state.customFoods[eIdx] = entry;
           else A.state.customFoods.unshift(entry);
         } else {
+          if (A.state.customFoods.length >= (A.Core.MAX_CUSTOM_FOODS || 1000)) { A.showToast(isRu ? 'Достигнут лимит своих продуктов (1000)' : 'Custom foods limit reached (1000)'); return; }
           A.state.customFoods.unshift(entry);
         }
         A.saveState(); A.closeModal(); if (onCreated) onCreated(entry);

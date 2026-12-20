@@ -24,7 +24,7 @@
   const ALLOWED_THEMES = Object.freeze(['light', 'dark']);
   const MIN_AGE = 16;
   const ADULT_AGE = 18;
-  const MAX_BACKUP_BYTES = 15 * 1024 * 1024;
+  const MAX_BACKUP_BYTES = 25 * 1024 * 1024;
   const MAX_PHOTO_DATA_URL_BYTES = 4 * 1024 * 1024; // 3 * 4 MB = 12 MB < MAX_BACKUP_BYTES (15 MB)
   const MAX_FOOD_GRAMS = 20000;
   const MAX_CUSTOM_FOODS = 1000;
@@ -181,10 +181,15 @@
       if (dayCount >= MAX_DAYS) break;
       if (!isSafeKey(k) || !isValidDateISO(k) || !d || typeof d !== 'object' || Array.isArray(d)) continue;
       const items = [];
+      const seenUids = new Set();
       if (Array.isArray(d.items)) {
         for (let i = 0; i < d.items.length && items.length < MAX_ITEMS_PER_DAY; i++) {
           const clean = sanitizeFoodItem(d.items[i]);
-          if (clean) items.push(clean);
+          if (clean) {
+            if (seenUids.has(clean.uid)) clean.uid = makeUid();
+            seenUids.add(clean.uid);
+            items.push(clean);
+          }
         }
       }
       const mt = (d.mealTimes && typeof d.mealTimes === 'object' && !Array.isArray(d.mealTimes)) ? d.mealTimes : {};
@@ -341,7 +346,10 @@
     const p = (rawP && typeof rawP === 'object' && !Array.isArray(rawP)) ? rawP : {};
     const sex = p.sex === 'F' ? 'F' : (p.sex === 'M' ? 'M' : baseProfile.sex);
     const rawAgeVal = parseNum(p.age);
-    const flooredAge = Number.isFinite(rawAgeVal) && rawAgeVal > 0 ? Math.floor(rawAgeVal) : Math.floor(finiteOr(baseProfile.age, MIN_AGE));
+    const hasAgeKey = Object.prototype.hasOwnProperty.call(p, 'age');
+    const flooredAge = Number.isFinite(rawAgeVal) && rawAgeVal > 0
+      ? Math.floor(rawAgeVal)
+      : (hasAgeKey ? MIN_AGE : Math.floor(finiteOr(baseProfile.age, MIN_AGE)));
     const age = clamp(flooredAge, MIN_AGE, 120);
     const isMinor = age < ADULT_AGE;
     const height = Math.round(clamp(finiteOr(p.height, baseProfile.height), 120, 240));
@@ -721,6 +729,8 @@
     MAX_BACKUP_BYTES,
     MAX_PHOTO_DATA_URL_BYTES,
     MAX_FOOD_GRAMS,
+    MAX_CUSTOM_FOODS,
+    MAX_ITEMS_PER_DAY,
     MAX_MACRO_PER_100G,
     MAX_KCAL_PER_100G,
     MAX_DAYS,

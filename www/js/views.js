@@ -395,7 +395,7 @@
             <span class="bold" style="font-size:16px;">${esc(t.weightChart)}</span>
             <button type="button" class="info-btn" data-info="chart" title="${esc(t.infoChartTitle)}" aria-label="${esc(t.infoChartTitle)}">i</button>
           </div>
-          <span id="prog-period-delta">${periodDelta !== null ? `<span class="pill" style="background:${periodDelta<=0?'var(--green-soft)':'var(--red-soft)'};color:${periodDelta<=0?'var(--green)':'var(--red)'};">${periodDelta>0?'+':''}${periodDelta} ${t.kg}</span>` : ''}</span>
+          <span id="prog-period-delta">${periodDelta !== null ? `<span class="pill" style="background:${(isGainGoal ? periodDelta>=0 : periodDelta<=0)?'var(--green-soft)':'var(--red-soft)'};color:${(isGainGoal ? periodDelta>=0 : periodDelta<=0)?'var(--green)':'var(--red)'};">${periodDelta>0?'+':''}${periodDelta} ${t.kg}</span>` : ''}</span>
         </div>
         <div class="seg-4">
           ${[['7',t.scale7],['30',t.scale30],['90',t.scale90],['all',t.scaleAll]].map(([sc, lbl]) =>
@@ -418,7 +418,7 @@
         </div>
         ${(pace && !targets.isMinor) ? `
           <div class="pace-bar">
-            <span class="muted">${esc(t.paceLabel)}: <b style="color:${pace.ratePerWeek <= 0 ? 'var(--green)' : 'var(--red)'};">${pace.ratePerWeek > 0 ? '+' : ''}${pace.ratePerWeek} ${esc(t.wkUnit)}</b></span>
+            <span class="muted">${esc(t.paceLabel)}: <b style="color:${(isGainGoal ? pace.ratePerWeek >= 0 : pace.ratePerWeek <= 0) ? 'var(--green)' : 'var(--red)'};">${pace.ratePerWeek > 0 ? '+' : ''}${pace.ratePerWeek} ${esc(t.wkUnit)}</b></span>
             ${pace.etaWeeks != null ? `<span class="semibold" style="color:var(--text);">${esc(t.etaPrefix)} ${pace.etaWeeks} ${esc(t.etaWeeks === 1 && A.state.lang === 'en' ? 'wk' : t.etaWeeks)}</span>` : ''}
           </div>` : ''}
       </div>
@@ -546,7 +546,7 @@
         const s2 = getWeightSeries(A.state.chartScale);
         const pd = s2.length >= 2 ? round2(s2[s2.length - 1].w - s2[0].w) : null;
         const pdEl = document.getElementById('prog-period-delta');
-        if (pdEl) pdEl.innerHTML = pd !== null ? `<span class="pill" style="background:${pd<=0?'var(--green-soft)':'var(--red-soft)'};color:${pd<=0?'var(--green)':'var(--red)'};">${pd>0?'+':''}${pd} ${t.kg}</span>` : '';
+        if (pdEl) pdEl.innerHTML = pd !== null ? `<span class="pill" style="background:${(isGainGoal ? pd>=0 : pd<=0)?'var(--green-soft)':'var(--red-soft)'};color:${(isGainGoal ? pd>=0 : pd<=0)?'var(--green)':'var(--red)'};">${pd>0?'+':''}${pd} ${t.kg}</span>` : '';
         A.drawWeightChart();
         A.saveState(true);
       };
@@ -559,7 +559,7 @@
     document.getElementById('open-journey-btn').onclick = A.openComparisonModal;
     el.querySelectorAll('[data-setlang]').forEach(b => { b.onclick = () => { A.state.lang = b.getAttribute('data-setlang'); A.saveState(); A.renderAll(); }; });
     el.querySelectorAll('[data-settheme]').forEach(b => { b.onclick = () => { A.state.theme = b.getAttribute('data-settheme'); A.applyTheme(); A.saveState(); renderProgress(); }; });
-    el.querySelectorAll('[data-setsex]').forEach(b => { b.onclick = () => { prof.sex = b.getAttribute('data-setsex'); el.querySelectorAll('[data-setsex]').forEach(x => x.classList.toggle('active', x === b)); }; });
+    el.querySelectorAll('[data-setsex]').forEach(b => { b.onclick = () => { el.querySelectorAll('[data-setsex]').forEach(x => x.classList.toggle('active', x === b)); }; });
 
     const prRange = document.getElementById('set-prate');
     const syncPrate = val => {
@@ -626,11 +626,16 @@
     document.getElementById('btn-import').onclick = () => { const inp = document.getElementById('backup-file-input'); inp.value = ''; inp.click(); };
     document.getElementById('btn-reset').onclick = () => {
       A.confirmModal(t.resetConfirm, async () => {
-        await A.storage.resetAll();
-        A.resetInMemoryState();
-        A.applyTheme();
-        A.renderAll();
-        A.showOnboarding();
+        try {
+          await A.storage.resetAll();
+          A.resetInMemoryState();
+          A.applyTheme();
+          A.renderAll();
+          A.showOnboarding();
+        } catch (err) {
+          if (A.logWarn) A.logWarn('resetAll', err);
+          A.showToast(T().exportErr);
+        }
       }, t.confirmDeleteAction);
     };
     requestAnimationFrame(() => { A.drawWeightChart(); A.drawNutritionChart(); });
@@ -642,8 +647,10 @@
     const filename = `check-save-backup-${todayISO()}.json`;
     const cap = window.Capacitor;
     if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.Filesystem && cap.Plugins.Share) {
+      let wroteTemp = false;
       try {
         const res = await cap.Plugins.Filesystem.writeFile({ path: filename, data: jsonStr, directory: 'CACHE', encoding: 'utf8' });
+        wroteTemp = true;
         let uri = res && res.uri;
         if (typeof cap.Plugins.Filesystem.getUri === 'function') {
           const uriRes = await cap.Plugins.Filesystem.getUri({ path: filename, directory: 'CACHE' });
@@ -651,22 +658,24 @@
         }
         if (!uri) throw new Error('no-uri');
         await cap.Plugins.Share.share({ title: filename, dialogTitle: filename, files: [uri] });
+        // Do NOT delete the shared CACHE file immediately: Android receiving apps
+        // read the content:// URI asynchronously after Share.share() resolves.
+        // Stale check-save-backup-*.json files are purged on boot (cleanupCacheBackups) and resetAll().
         A.state.lastManualBackupAt = Date.now();
         A.saveState(true, true);
         A.showToast(T().exportOk);
         return;
       } catch (err) {
+        if (wroteTemp && typeof cap.Plugins.Filesystem.deleteFile === 'function') {
+          Promise.resolve(cap.Plugins.Filesystem.deleteFile({ path: filename, directory: 'CACHE' }))
+            .catch(delErr => A.logWarn('nativeExportCleanup', delErr));
+        }
         const msg = String((err && err.message) || err || '').toLowerCase();
         if (!msg.includes('cancel')) {
           A.logWarn('nativeExport', err);
           A.showToast(T().exportErr);
         }
         return;
-      } finally {
-        if (typeof cap.Plugins.Filesystem.deleteFile === 'function') {
-          Promise.resolve(cap.Plugins.Filesystem.deleteFile({ path: filename, directory: 'CACHE' }))
-            .catch(delErr => A.logWarn('nativeExportCleanup', delErr));
-        }
       }
     }
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -698,13 +707,18 @@
           ? (A.state.lang === 'ru' ? `${T().importConfirm} Текущие фото прогресса также будут удалены.` : `${T().importConfirm} Existing progress photos will also be cleared.`)
           : T().importConfirm;
         A.confirmModal(confirmMsg, async () => {
-          A.state = nextState;
-          A.photos = nextPhotos;
-          await A.storage.idbClear('photos');
-          const photoVals = Object.values(A.photos);
-          for (const p of photoVals) { await A.storage.idbPut('photos', p); }
-          await A.storage.writeNativePhotosNow(A.photos);
-          A.applyTheme(); A.saveState(true, true); A.renderAll(); A.showToast(T().importOk);
+          try {
+            A.state = nextState;
+            A.photos = nextPhotos;
+            await A.storage.idbClear('photos');
+            const photoVals = Object.values(A.photos);
+            for (const p of photoVals) { await A.storage.idbPut('photos', p); }
+            await A.storage.writeNativePhotosNow(A.photos);
+            A.applyTheme(); A.saveState(true, true); A.renderAll(); A.showToast(T().importOk);
+          } catch (impErr) {
+            if (A.logWarn) A.logWarn('backupImportApply', impErr);
+            A.showToast(T().importErr);
+          }
         });
       } catch (err) { A.logWarn('backupImport', err); A.showToast(T().importErr); }
     };

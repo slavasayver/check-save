@@ -21,13 +21,18 @@
     document.getElementById('rec-x').onclick = () => { A.closeModal(); };
     document.getElementById('rec-fresh').onclick = () => { A.closeModal(); };
     document.getElementById('rec-restore').onclick = async () => {
-      A.state = A.mergeState(backupObj.state);
-      A.photos = sanitizePhotos(backupObj.photos);
-      await A.storage.idbClear('photos');
-      const recPhotos = Object.values(A.photos);
-      for (const p of recPhotos) { await A.storage.idbPut('photos', p); }
-      await A.storage.writeNativePhotosNow(A.photos);
-      A.applyTheme(); A.saveState(true, true); A.closeModal(true); A.renderAll(); A.showToast(t.importOk);
+      try {
+        A.state = A.mergeState(backupObj.state);
+        A.photos = sanitizePhotos(backupObj.photos);
+        await A.storage.idbClear('photos');
+        const recPhotos = Object.values(A.photos);
+        for (const p of recPhotos) { await A.storage.idbPut('photos', p); }
+        await A.storage.writeNativePhotosNow(A.photos);
+        A.applyTheme(); A.saveState(true, true); A.closeModal(true); A.renderAll(); A.showToast(t.importOk);
+      } catch (err) {
+        if (A.logWarn) A.logWarn('recRestore', err);
+        A.showToast(t.importErr);
+      }
     };
   }
 

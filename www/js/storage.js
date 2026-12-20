@@ -81,6 +81,7 @@
     }
 
     function openDB(timeoutMs = 2500) {
+      if (idbTimedOut && Date.now() < idbRetryAfter) return Promise.resolve(null);
       if (dbPromise) return dbPromise;
       dbPromise = new Promise(resolve => {
         if (!idb) {
@@ -244,23 +245,38 @@
       }
     }
 
+    async function writeFileAtomic(fs, path, data) {
+      const tmpPath = `${path}.tmp`;
+      if (typeof fs.rename === 'function') {
+        await fs.writeFile({ path: tmpPath, data, directory: 'DATA', encoding: 'utf8', recursive: true });
+        try {
+          await fs.rename({ from: tmpPath, to: path, directory: 'DATA', toDirectory: 'DATA' });
+          return;
+        } catch (renErr) {
+          logWarn('nativeAtomicRename', renErr);
+        }
+      }
+      await fs.writeFile({ path, data, directory: 'DATA', encoding: 'utf8', recursive: true });
+    }
+
     function writeNativeStateNow(stateObj) {
       const fs = getNativeFs();
       if (!fs) return Promise.resolve();
+      clearTimeout(stateTimer); stateTimer = null;
       stateWritePending = false;
       const gen = backupGen;
       const jsonStr = JSON.stringify({ app: 'CheckSave', kind: 'state', exportedAt: new Date().toISOString(), state: stateObj });
-      const job = (async () => {
+      const job = inFlightStateWrite.then(async () => {
         if (gen !== backupGen) return;
         try {
           // App-private DATA storage only — never unencrypted in public DOCUMENTS
-          await fs.writeFile({ path: STATE_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
+          await writeFileAtomic(fs, STATE_DOC_PATH, jsonStr);
           lastNativeStateError = null;
         } catch (err) {
           lastNativeStateError = String((err && err.message) || err || 'write error');
           logWarn('nativeStateWrite', err);
         }
-      })();
+      });
       inFlightStateWrite = job;
       return job;
     }
@@ -268,19 +284,20 @@
     function writeNativePhotosNow(photosMap) {
       const fs = getNativeFs();
       if (!fs) return Promise.resolve();
+      clearTimeout(photosTimer); photosTimer = null;
       photosWritePending = false;
       const gen = backupGen;
       const jsonStr = JSON.stringify({ app: 'CheckSave', kind: 'photos', exportedAt: new Date().toISOString(), photos: photosMap });
-      const job = (async () => {
+      const job = inFlightPhotosWrite.then(async () => {
         if (gen !== backupGen) return;
         try {
-          await fs.writeFile({ path: PHOTOS_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
+          await writeFileAtomic(fs, PHOTOS_DOC_PATH, jsonStr);
           lastNativePhotosError = null;
         } catch (err) {
           lastNativePhotosError = String((err && err.message) || err || 'write error');
           logWarn('nativePhotosWrite', err);
         }
-      })();
+      });
       inFlightPhotosWrite = job;
       return job;
     }
@@ -324,7 +341,7 @@
       await Promise.allSettled(tasks);
     }
 
-    async function loadAllData(baseState) {
+    async function loadAllData(baseState, reservedFoodIds = null) {
       await requestPersistentStorage();
       let lsData = null;
       try {
@@ -337,9 +354,9 @@
       const idbData = idbRec ? idbRec.data : null;
       let merged;
       if (idbData && lsData) {
-        merged = Core.mergeState((lsData._updatedAt || 0) > (idbRec.updatedAt || 0) ? lsData : idbData, baseState);
+        merged = Core.mergeState((lsData._updatedAt || 0) > (idbRec.updatedAt || 0) ? lsData : idbData, baseState, reservedFoodIds);
       } else {
-        merged = Core.mergeState(idbData || lsData, baseState);
+        merged = Core.mergeState(idbData || lsData, baseState, reservedFoodIds);
       }
       const photoRows = await idbGetAll('photos');
       const rawPhotos = {};
@@ -367,15 +384,48 @@
     }
 
     async function savePhoto(photoRow, allPhotosMap, immediateNative = false) {
+      const gen = backupGen;
       const ok = await idbPut('photos', photoRow);
+      if (gen !== backupGen) return false;
       scheduleNativePhotosBackup(allPhotosMap, immediateNative);
       return ok;
     }
 
     async function deletePhoto(slot, allPhotosMap, immediateNative = false) {
+      const gen = backupGen;
       const ok = await idbDelete('photos', slot);
+      if (gen !== backupGen) return false;
       scheduleNativePhotosBackup(allPhotosMap, immediateNative);
       return ok;
+    }
+
+    async function cleanupCacheBackups(maxAgeMs = 86400000) {
+      const fs = getNativeFs();
+      if (!fs || typeof fs.readdir !== 'function' || typeof fs.deleteFile !== 'function') return 0;
+      let removed = 0;
+      try {
+        const listed = await fs.readdir({ path: '', directory: 'CACHE' });
+        const entries = (listed && Array.isArray(listed.files)) ? listed.files : [];
+        const now = Date.now();
+        for (const entry of entries) {
+          const name = typeof entry === 'string' ? entry : (entry && entry.name);
+          if (!name || !/^check-save-backup-.*\.json$/i.test(name)) continue;
+          const mtime = (entry && typeof entry === 'object' && Number.isFinite(Number(entry.mtime))) ? Number(entry.mtime) : 0;
+          if (maxAgeMs > 0 && mtime > 0 && (now - mtime) < maxAgeMs) continue;
+          try {
+            await fs.deleteFile({ path: name, directory: 'CACHE' });
+            removed++;
+          } catch (err) {
+            const msg = String((err && err.message) || err || '').toLowerCase();
+            if (!msg.includes('exist') && !msg.includes('not found') && !msg.includes('enoent')) {
+              logWarn('cleanupCacheBackupDel', err);
+            }
+          }
+        }
+      } catch (err) {
+        logWarn('cleanupCacheBackups', err);
+      }
+      return removed;
     }
 
     async function tryReadNativeRecovery() {
@@ -518,6 +568,7 @@
       writeNativePhotosNow,
       flushNativePending,
       tryReadNativeRecovery,
+      cleanupCacheBackups,
       resetAll,
       getDiagnostics
     };

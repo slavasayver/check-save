@@ -1,6 +1,6 @@
 {
   "name": "check-save",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "scripts": {
     "test": "node --test tests/core.test.js tests/storage.test.js tests/app-boot.test.js",
     "test:e2e": "playwright test",

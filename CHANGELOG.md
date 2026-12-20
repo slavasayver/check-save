@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.2.2] - 2026-12-20
+### Round 2 Red-Team Audit Fixes
+- **Fixed (P0) native backup export:** `exportBackup()` no longer deletes the temporary `CACHE` file in `finally` right after `Share.share()`; the file is deleted on error/cancel, stale `check-save-backup-*.json` files older than 24 hours are purged on startup, and all temporary backups are cleared on `resetAll()`.
+- **Fixed (P0) reset/backup races:** `savePhoto()` and `deletePhoto()` capture `backupGen` before awaiting IndexedDB operations, preventing `photos-backup.json` resurrection after `resetAll()`; `writeNativeStateNow()`/`writeNativePhotosNow()` clear pending timers, serialize writes, and use atomic `.tmp + rename` writes.
+- **Fixed (P1) Service Worker isolation:** `sw.js` now purges only `check-save-*` caches, ignores redirected responses, refuses to cache `text/html` for static assets, and returns `503` when both network and cache miss.
+- **Fixed (P1) data validation and storage hardening:** raised `MAX_BACKUP_BYTES` to `25 MB`; `sanitizeProfile()` fails closed for an explicitly invalid `age`; `sanitizeDays()` deduplicates item `uid`s; `openDB()` honors `idbRetryAfter`; `loadAllData()` passes `reservedFoodIds`; localStorage/IndexedDB access uses safe getters; `app.js` uses `Core.makeUid()`.
+- **Fixed (P1) modal focus and photo deletion:** the focus trap captures `Tab` from outside the modal; `confirmModal()` supports `onCancel` (cancelling photo deletion returns to comparison), and failed photo deletion rolls back the in-memory photo.
+- **Fixed (P1) custom foods and recipes:** `food.js` remaps `cat` when switching modes (`exact` ↔ `dish`/`recipe`), preserves `missingRef` without zeroing its macro snapshot, restores `favorites`/`recent` on Undo, and enforces limits of 200 items per day / 1000 custom foods.
+- **Fixed (P1) progress views and photos:** `views.js` colors `periodDelta`/`pace` correctly for `isGainGoal`, no longer mutates `prof.sex` before saving, and wraps `resetAll`/import/`rec-restore` in `try/catch`; `photos.js` guards `weight > 0` in `calcJourneyStats()`.
+
+### Improved
+- **Accessibility & theming:** WCAG AA contrast for `--protein`/`--gold`, `color-scheme`, `@media (max-width: 350px)`, larger `.info-btn` hit area, and `aria-current="page"` on the active nav tab.
+- **Performance & Android startup:** `charts.js` computes min/max in O(N); removed deprecated `statusBarColor`/`navigationBarColor` from `values/styles.xml` and added `values-night/colors.xml` + `values-night/styles.xml`.
+- **Docs & CI:** `PRIVACY.md` documents external links and temporary `CACHE` exports; both workflows now have `concurrency`, `timeout-minutes`, and `persist-credentials: false`; release job refuses unsigned tag builds and keeps `id-token: write` / `attestations: write` only in the `release` job.
+
 ## v1.2.1 (2026-12-20)
 ### Security, Safety & Reliability
 - **Removed dead Android media permissions:** dropped legacy storage/camera declarations; photo uploads rely solely on the Android System Photo Picker (`<input type="file" accept="image/*">`) with zero runtime media permissions and no `INTERNET` permission.

@@ -56,6 +56,8 @@
       const focusables = getFocusable(sheet);
       if (!focusables.length) return;
       const first = focusables[0], last = focusables[focusables.length - 1];
+      const inSheet = sheet && sheet.contains && sheet.contains(document.activeElement);
+      if (!inSheet) { e.preventDefault(); first.focus(); return; }
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
@@ -74,17 +76,18 @@
       try { prevFocus.focus(); } catch (err) { if (A.logWarn) A.logWarn('focusRestore', err); }
     }
   }
-  function confirmModal(message, onYes, yesLabel = null) {
+  function confirmModal(message, onYes, yesLabel = null, onCancel = null) {
     const t = T();
+    const cancelFn = typeof onCancel === 'function' ? onCancel : null;
     openModal(`
       <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.appTitle)}</div><button type="button" class="btn btn-icon" id="cfm-x" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body">
         <p style="margin:4px 0 18px;color:var(--muted);">${esc(message)}</p>
         <div class="grid-2"><button class="btn" id="cfm-no">${esc(t.cancel)}</button><button class="btn btn-danger" id="cfm-yes">${esc(yesLabel || t.confirmOk)}</button></div>
-      </div>`, true);
-    document.getElementById('cfm-x').onclick = closeModal;
-    document.getElementById('cfm-no').onclick = closeModal;
-    document.getElementById('cfm-yes').onclick = () => { closeModal(); onYes(); };
+      </div>`, true, cancelFn);
+    document.getElementById('cfm-x').onclick = () => closeModal();
+    document.getElementById('cfm-no').onclick = () => closeModal();
+    document.getElementById('cfm-yes').onclick = () => { closeModal(true); onYes(); };
   }
 
   function openInfoModal(topic) {
@@ -344,11 +347,16 @@
           if (!slot || !A.photos[slot]) return;
           const msg = A.state.lang === 'ru' ? 'Удалить это фото прогресса?' : 'Delete this progress photo?';
           confirmModal(msg, () => {
+            const prevPhoto = A.photos[slot];
             delete A.photos[slot];
             Promise.resolve(A.storage.deletePhoto ? A.storage.deletePhoto(slot, A.photos, true) : A.storage.writeNativePhotosNow(A.photos))
               .then(() => { A.renderAll(); openComparisonModal(); showToast(t.deletedToast); })
-              .catch(err => { if (A.logWarn) A.logWarn('photoDelete', err); showToast(t.photoErr); });
-          }, t.delete);
+              .catch(err => {
+                if (prevPhoto) A.photos[slot] = prevPhoto;
+                if (A.logWarn) A.logWarn('photoDelete', err);
+                showToast(t.photoErr);
+              });
+          }, t.delete, () => openComparisonModal());
         };
       });
       const lSel = document.getElementById('cmp-left-sel'), rSel = document.getElementById('cmp-right-sel');

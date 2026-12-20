@@ -36,3 +36,7 @@
    - **Files / Share:** used only when you manually export or import a `.json` backup.
 5. **Data Deletion:**  
    You can permanently erase all stored data at any time via **Settings → Reset All Data** or by uninstalling the app.
+6. **External Links:**  
+   The **About** section includes links to the author's external profiles (YouTube, Telegram). When you open them, the respective platforms' privacy policies apply.
+7. **Temporary Export Cache (Android):**  
+   When you manually export a backup, an unencrypted `.json` copy is temporarily placed in app-private `CACHE` so the Android share target can read it asynchronously; stale copies are deleted automatically on app startup and immediately on **Reset All Data**.

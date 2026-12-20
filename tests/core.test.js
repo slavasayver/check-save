@@ -478,3 +478,27 @@ test('wave2 regression: sanitizeFoodItem assigns unique UIDs across rapid batch'
   }
   assert.equal(uids.size, 200);
 });
+
+
+test('v1.2.2 regression: sanitizeProfile explicit invalid age fails closed & sanitizeDays deduplicates UIDs', () => {
+  const base = makeBaseState();
+  for (const badAge of [0, -5, 'abc', '', null]) {
+    const p = Core.sanitizeProfile({ age: badAge, deficitPct: 35 }, base.profile);
+    assert.equal(p.age, Core.MIN_AGE, `explicit invalid age=${JSON.stringify(badAge)} must fail closed to MIN_AGE`);
+    assert.equal(p.deficitPct, 0, `explicit invalid age=${JSON.stringify(badAge)} must lock deficitPct=0`);
+  }
+  const omitted = Core.sanitizeProfile({ height: 180 }, base.profile);
+  assert.equal(omitted.age, base.profile.age, 'omitted age key keeps baseProfile.age');
+
+  const d = Core.sanitizeDays({
+    '2026-12-01': {
+      items: [
+        { uid: 'dup_1', meal: 'lunch', grams: 100, kcal100: 130 },
+        { uid: 'dup_1', meal: 'lunch', grams: 50, kcal100: 155 },
+        { uid: 'dup_1', meal: 'dinner', grams: 80, kcal100: 200 }
+      ]
+    }
+  });
+  const uids = d['2026-12-01'].items.map(x => x.uid);
+  assert.equal(new Set(uids).size, 3, 'duplicate UIDs within a day must be deduplicated');
+});

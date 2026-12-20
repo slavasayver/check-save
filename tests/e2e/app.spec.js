@@ -3,6 +3,9 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('node:fs');
 
+const PKG_VERSION = require('../../package.json').version;
+const SW_CACHE_NAME = `check-save-v${PKG_VERSION}`;
+
 const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lZ0fWQAAAABJRU5ErkJggg==',
   'base64'
@@ -92,20 +95,20 @@ test('1. boots cleanly: zero console errors, page errors, CSP violations and HTT
   expect(errors.http).toEqual([]);
 });
 
-test('2. service worker check-save-v1.2.1 activates and app reloads offline', async ({ page, context }) => {
+test('2. service worker activates and app reloads offline', async ({ page, context }) => {
   await completeOnboarding(page, 25);
 
-  await expect.poll(async () => page.evaluate(async () => {
+  await expect.poll(async () => page.evaluate(async (expectedCache) => {
     const reg = await navigator.serviceWorker.ready;
     const keys = await caches.keys();
-    if (!keys.includes('check-save-v1.2.1')) return false;
-    const cache = await caches.open('check-save-v1.2.1');
+    if (!keys.includes(expectedCache)) return false;
+    const cache = await caches.open(expectedCache);
     const cached = await cache.keys();
     const hasApp = cached.some(req => /\/js\/app\.js$/.test(new URL(req.url).pathname));
     return Boolean(reg.active) && hasApp && cached.length >= 20;
-  }), { timeout: 15000 }).toBe(true);
+  }, SW_CACHE_NAME), { timeout: 15000 }).toBe(true);
 
-  expect(await page.evaluate(() => caches.keys())).toContain('check-save-v1.2.1');
+  expect(await page.evaluate(() => caches.keys())).toContain(SW_CACHE_NAME);
 
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -302,11 +305,23 @@ test('5. backup export is valid, cancel/failure keeps lastManualBackupAt, empty-
   expect((await readStoredState(page)).lastManualBackupAt).toBe(stampBeforeCancel);
 
   await page.evaluate(() => {
+    window.__deletedAfterShare = [];
+    window.Capacitor.Plugins.Filesystem.deleteFile = async opts => { window.__deletedAfterShare.push(opts.path); };
+    window.Capacitor.Plugins.Share.share = async () => {};
+  });
+  await page.locator('#btn-export').click();
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => window.__deletedAfterShare)).toEqual([]);
+  const stampAfterNativeOk = (await readStoredState(page)).lastManualBackupAt;
+  expect(stampAfterNativeOk).toBeGreaterThanOrEqual(stampBeforeCancel);
+
+  await page.evaluate(() => {
     window.Capacitor.Plugins.Share.share = async () => { throw new Error('ENOSPC disk full'); };
   });
   await page.locator('#btn-export').click();
   await expect(page.locator('#toast')).toContainText(/Не удалось|Failed/i);
-  expect((await readStoredState(page)).lastManualBackupAt).toBe(stampBeforeCancel);
+  expect(await page.evaluate(() => window.__deletedAfterShare.length)).toBe(1);
+  expect((await readStoredState(page)).lastManualBackupAt).toBe(stampAfterNativeOk);
 
   await page.evaluate(() => { delete window.Capacitor; });
 
@@ -332,6 +347,10 @@ test('6. deleting a progress photo with confirmation stays deleted after reload'
 
   await page.locator('#open-journey-btn').click();
   await expect(page.locator('#modal-root [role="dialog"]')).toBeVisible();
+  await page.locator('[data-del-photo="start"]').click();
+  await expect(page.locator('#modal-root [role="dialog"]')).toContainText(/Удалить это фото|Delete this progress photo/i);
+  await page.locator('#cfm-no').click();
+  await expect(page.locator('[data-del-photo="start"]')).toBeVisible();
   await page.locator('[data-del-photo="start"]').click();
   await expect(page.locator('#modal-root [role="dialog"]')).toContainText(/Удалить это фото|Delete this progress photo/i);
   await page.locator('#cfm-yes').click();

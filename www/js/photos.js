@@ -62,8 +62,8 @@
   }
 
   function calcJourneyStats({ photos, state, latestWeight, Core }) {
-    const startW = photos.start ? photos.start.weight : state.profile.startWeight;
-    const curW = photos.final ? photos.final.weight : (latestWeight || state.profile.currentWeight);
+    const startW = (photos.start && photos.start.weight > 0) ? photos.start.weight : state.profile.startWeight;
+    const curW = (photos.final && photos.final.weight > 0) ? photos.final.weight : (latestWeight || state.profile.currentWeight);
     const lost = Core.round2(startW - curW);
     const startISO = (photos.start && Core.isValidDateISO(photos.start.date))
       ? photos.start.date

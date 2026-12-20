@@ -226,3 +226,100 @@ test('storage: resetAll also clears temporary check-save-backup-*.json files fro
   assert.equal(fs.files.has('CACHE:check-save-backup-2026-12-20.json'), false);
   assert.equal(fs.files.has('CACHE:unrelated.tmp'), true);
 });
+
+
+test('v1.2.2 regression: deletePhoto racing resetAll does NOT resurrect photos-backup.json', async () => {
+  const fs = makeFakeNativeFs();
+  let resolveDelete;
+  const slowIdb = {
+    open: () => {
+      const req = {};
+      setTimeout(() => {
+        req.result = {
+          objectStoreNames: { contains: () => true },
+          transaction: () => {
+            const tx = { oncomplete: null, onerror: null, onabort: null };
+            tx.objectStore = () => ({
+              clear: () => { setTimeout(() => tx.oncomplete && tx.oncomplete(), 0); return {}; },
+              delete: () => { resolveDelete = () => tx.oncomplete && tx.oncomplete(); return {}; }
+            });
+            return tx;
+          },
+          close: () => {}
+        };
+        if (req.onsuccess) req.onsuccess();
+      }, 0);
+      return req;
+    }
+  };
+  const stMod = createStorage({
+    core: Core, localStorage: makeMemoryLS(), indexedDB: slowIdb,
+    navigator: { userAgent: 'Android 14' },
+    getCapacitor: () => ({ isNativePlatform: () => true, Plugins: { Filesystem: fs } }),
+    logger: { warn: () => {} }
+  });
+  const prePhotos = { mid: { id: 'mid', dataUrl: 'data:image/png;base64,AA==', weight: 80, date: '2026-12-01', savedAt: 1 } };
+  const delP = stMod.deletePhoto('start', prePhotos, true);
+  await new Promise(r => setTimeout(r, 15));
+  await stMod.resetAll();
+  resolveDelete();
+  await delP;
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(fs.files.has(`DATA:${PHOTOS_DOC_PATH}`), false, 'stale deletePhoto must not resurrect photos-backup.json after resetAll');
+});
+
+test('v1.2.2 regression: cleanupCacheBackups keeps fresh export and deletes stale ones', async () => {
+  const fs = makeFakeNativeFs();
+  const now = Date.now();
+  fs.files.set('CACHE:check-save-backup-2026-12-01.json', '{}');
+  fs.files.set('CACHE:check-save-backup-2026-12-20.json', '{}');
+  fs.readdir = async () => ({
+    files: [
+      { name: 'check-save-backup-2026-12-01.json', mtime: now - 48 * 3600 * 1000 },
+      { name: 'check-save-backup-2026-12-20.json', mtime: now - 60 * 1000 }
+    ]
+  });
+  const stMod = createStorage({
+    core: Core, localStorage: makeMemoryLS(), indexedDB: null,
+    navigator: { userAgent: 'Android 14' },
+    getCapacitor: () => ({ isNativePlatform: () => true, Plugins: { Filesystem: fs } }),
+    logger: { warn: () => {} }
+  });
+  const removed = await stMod.cleanupCacheBackups(86400000);
+  assert.equal(removed, 1);
+  assert.equal(fs.files.has('CACHE:check-save-backup-2026-12-01.json'), false);
+  assert.equal(fs.files.has('CACHE:check-save-backup-2026-12-20.json'), true);
+});
+
+test('v1.2.2 regression: openDB honors idbRetryAfter cooldown and writeFileAtomic uses rename', async () => {
+  let openCalls = 0;
+  const hangingIdb = { open: () => { openCalls++; return {}; } };
+  const stMod = createStorage({
+    core: Core, localStorage: makeMemoryLS(), indexedDB: hangingIdb,
+    navigator: { userAgent: 'Android 14' }, getCapacitor: () => null, logger: { warn: () => {} }
+  });
+  assert.equal(await stMod.openDB(15), null);
+  assert.equal(openCalls, 1);
+  assert.equal(await stMod.openDB(15), null);
+  assert.equal(openCalls, 1);
+
+  const fs = makeFakeNativeFs();
+  const renames = [];
+  fs.rename = async ({ from, to, directory, toDirectory }) => {
+    renames.push({ from, to, directory, toDirectory });
+    const data = fs.files.get(`${directory}:${from}`);
+    fs.files.delete(`${directory}:${from}`);
+    fs.files.set(`${toDirectory}:${to}`, data);
+  };
+  const stAtomic = createStorage({
+    core: Core, localStorage: makeMemoryLS(), indexedDB: null,
+    navigator: { userAgent: 'Android 14' },
+    getCapacitor: () => ({ isNativePlatform: () => true, Plugins: { Filesystem: fs } }),
+    logger: { warn: () => {} }
+  });
+  await stAtomic.writeNativePhotosNow({ start: { id: 'start', dataUrl: 'data:image/png;base64,AA==', weight: 80, date: '2026-12-01', savedAt: 1 } });
+  assert.equal(renames.length, 1);
+  assert.equal(renames[0].from, `${PHOTOS_DOC_PATH}.tmp`);
+  assert.equal(renames[0].to, PHOTOS_DOC_PATH);
+  assert.equal(fs.files.has(`DATA:${PHOTOS_DOC_PATH}.tmp`), false);
+});

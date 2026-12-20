@@ -51,9 +51,14 @@
     }
 
     const targetW = Number(targetWeight) || series[series.length - 1].w;
-    const allVals = series.reduce((acc, p) => acc.concat([p.w, p.avg7]), []).concat([targetW]);
-    let minV = Math.min(...allVals);
-    let maxV = Math.max(...allVals);
+    let minV = targetW, maxV = targetW;
+    for (let i = 0; i < series.length; i++) {
+      const pt = series[i];
+      if (pt.w < minV) minV = pt.w;
+      if (pt.avg7 < minV) minV = pt.avg7;
+      if (pt.w > maxV) maxV = pt.w;
+      if (pt.avg7 > maxV) maxV = pt.avg7;
+    }
     const span = Math.max(2, maxV - minV);
     minV = Math.floor(minV - span * 0.14);
     maxV = Math.ceil(maxV + span * 0.14);

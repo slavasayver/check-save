@@ -1,5 +1,5 @@
-// Check Save v1.2.1 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
-const CACHE_NAME = 'check-save-v1.2.1';
+// Check Save v1.2.2 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
+const CACHE_NAME = 'check-save-v1.2.2';
 const ASSETS = [
   './',
   './index.html',
@@ -36,7 +36,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('check-save-') && k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -58,12 +58,12 @@ self.addEventListener('fetch', event => {
       return fetch(req, ctrl ? { signal: ctrl.signal } : undefined)
         .then(res => {
           if (timer) clearTimeout(timer);
-          if (res && res.ok) return res;
+          if (res && res.ok && !res.redirected) return res;
           return caches.match('./index.html').then(c => c || caches.match('./') || res);
         })
         .catch(() => {
           if (timer) clearTimeout(timer);
-          return caches.match('./index.html').then(c => c || caches.match('./'));
+          return caches.match('./index.html').then(c => c || caches.match('./') || new Response('', { status: 503, statusText: 'Offline' }));
         });
     })());
     return;
@@ -74,7 +74,9 @@ self.addEventListener('fetch', event => {
       if (cached) return cached;
       return fetch(req)
         .then(res => {
-          if (res && res.ok && res.type === 'basic') {
+          const ctype = (res && res.headers && res.headers.get('content-type')) || '';
+          const isStaticAsset = /\.(js|css|woff2|png|jpg|jpeg|svg|webmanifest)$/i.test(url.pathname);
+          if (res && res.ok && res.type === 'basic' && !res.redirected && !(isStaticAsset && /text\/html/i.test(ctype))) {
             const clone = res.clone();
             caches.open(CACHE_NAME)
               .then(c => c.put(req, clone))

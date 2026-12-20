@@ -71,7 +71,7 @@ if (!/android:dataExtractionRules="@xml\/data_extraction_rules"/.test(manifest))
 if (!fs.existsSync(path.join(root, 'android/app/src/main/res/xml/data_extraction_rules.xml'))) {
   errors.push('Missing android/app/src/main/res/xml/data_extraction_rules.xml');
 }
-for (const perm of ['android.permission.CAMERA', 'android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_EXTERNAL_STORAGE']) {
+for (const perm of ['android.permission.CAMERA', 'android.permission.READ_MEDIA_IMAGES', 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.ACCESS_NETWORK_STATE', 'android.permission.RECORD_AUDIO', 'android.permission.ACCESS_FINE_LOCATION']) {
   if (manifest.includes(perm)) errors.push(`AndroidManifest.xml declares unnecessary permission: ${perm} (use Photo Picker)`);
 }
 const fpXml = fs.readFileSync(path.join(root, 'android/app/src/main/res/xml/file_paths.xml'), 'utf8');
