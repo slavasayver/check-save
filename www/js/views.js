@@ -404,17 +404,17 @@
         </div>
         <div class="chart-wrap"><div class="chart-tooltip hidden" id="chart-tooltip"></div><canvas id="weight-chart-canvas"></canvas></div>
         <div class="row-between small muted" style="margin-top:8px;">
-          <span><b style="opacity:0.6;">━</b> ${esc(t.rawWeightLine)}</span>
-          <span><b style="color:var(--protein);">━</b> ${esc(t.avg7Line)}</span>
-          <span><b style="color:var(--green);">┈</b> ${esc(t.targetLine)}</span>
+          <span class="legend-item"><span class="legend-swatch raw"></span>${esc(t.rawWeightLine)}</span>
+          <span class="legend-item"><span class="legend-swatch trend"></span>${esc(t.avg7Line)}</span>
+          <span class="legend-item"><span class="legend-swatch goal"></span>${esc(t.targetLine)}</span>
         </div>
         <div class="stats-grid">
-          <div class="stat-box"><div class="small muted">${esc(t.statStart)}</div><div class="bold" style="font-size:17px;margin-top:2px;">${startW} ${t.kg}</div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statCurrent)}</div><div class="bold" style="font-size:17px;color:var(--protein);margin-top:2px;">${curW} ${t.kg}</div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="bold" style="font-size:17px;color:${(isGainGoal ? lost <= 0 : lost >= 0)?'var(--green)':'var(--red)'};margin-top:2px;">${lost>=0?'-':'+'}${Math.abs(lost)} ${t.kg}</div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statRemain)}</div><div class="bold" style="font-size:17px;margin-top:2px;">${remain} ${t.kg}</div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statAvgKcal)}</div><div class="bold" style="font-size:17px;margin-top:2px;">${fmtInt(fStats.avgKcal)}</div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statAvgProt)}</div><div class="bold" style="font-size:17px;color:var(--protein);margin-top:2px;">${fStats.avgProt} ${t.g}</div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statStart)}</div><div class="stat-num">${startW}<span class="stat-unit">${t.kg}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statCurrent)}</div><div class="stat-num" style="color:var(--protein);">${curW}<span class="stat-unit">${t.kg}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="stat-num" style="color:${(isGainGoal ? lost <= 0 : lost >= 0)?'var(--green)':'var(--red)'};">${lost>=0?'-':'+'}${Math.abs(lost)}<span class="stat-unit">${t.kg}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statRemain)}</div><div class="stat-num">${remain}<span class="stat-unit">${t.kg}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statAvgKcal)}</div><div class="stat-num">${fmtInt(fStats.avgKcal)}</div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statAvgProt)}</div><div class="stat-num" style="color:var(--protein);">${fStats.avgProt}<span class="stat-unit">${t.g}</span></div></div>
         </div>
         ${(pace && !targets.isMinor) ? `
           <div class="pace-bar">

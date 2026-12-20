@@ -40,8 +40,9 @@ function makeElement(id = '', tag = 'div') {
     scrollIntoView() {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 200 }),
     getContext: () => ({
-      scale() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {},
+      scale() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, stroke() {},
       fill() {}, fillRect() {}, fillText() {}, arc() {}, save() {}, restore() {},
+      measureText: text => ({ width: String(text).length * 6 }),
       setLineDash() {}, closePath() {}, translate() {}, rotate() {}, rect() {}, roundRect() {},
       drawImage() {},
       createLinearGradient: () => ({ addColorStop() {} })

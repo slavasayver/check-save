@@ -1,4 +1,4 @@
-// Check Save v1.2.2 — Application Bootstrap & Coordinator
+// Check Save v1.2.3 — Application Bootstrap & Coordinator
 (function () {
   'use strict';
 
@@ -223,7 +223,8 @@
     const t = A.T();
     const activeName = A.state.activeTab === 'today' ? t.navToday : (A.state.activeTab === 'calendar' ? t.navCalendar : t.navProgress);
     document.getElementById('hdr-title').textContent = activeName;
-    document.getElementById('hdr-status').textContent = t.hdrSubDefault;
+    const hdrStatusEl = document.getElementById('hdr-status');
+    hdrStatusEl.innerHTML = '<span class="status-dot"></span>' + esc(t.hdrSubDefault);
     document.documentElement.lang = A.state.lang === 'en' ? 'en' : 'ru';
     const langBtn = document.getElementById('hdr-lang-btn');
     langBtn.textContent = A.state.lang.toUpperCase();
@@ -234,7 +235,7 @@
     themeBtn.title = t.themeLabel;
     themeBtn.setAttribute('aria-label', `${t.themeLabel}: ${A.state.theme === 'dark' ? t.themeLight : t.themeDark}`);
     const saveBtn = document.getElementById('hdr-save-btn');
-    saveBtn.innerHTML = ICONS.save(14);
+    saveBtn.innerHTML = ICONS.shield(15);
     saveBtn.title = t.save;
     saveBtn.setAttribute('aria-label', t.saveFull);
 

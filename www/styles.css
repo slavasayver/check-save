@@ -1,6 +1,6 @@
 :root {
     --bg: #F6F7FA;
-    --bg-nav: rgba(255, 255, 255, 0.92);
+    --bg-nav: rgba(255, 255, 255, 0.86);
     --bg-fade-0: rgba(246, 247, 250, 0);
     --bg-fade-mid: rgba(246, 247, 250, 0.88);
     --bg-fade-1: #F6F7FA;
@@ -27,8 +27,8 @@
     --red-soft: rgba(220, 38, 38, 0.11);
     --gold: #92400E;
     --gold-soft: rgba(146, 64, 14, 0.11);
-    --shadow-card: 0 4px 20px rgba(13, 15, 20, 0.038), 0 1px 2px rgba(13, 15, 20, 0.025);
-    --shadow-float: 0 12px 34px rgba(13, 15, 20, 0.12), 0 2px 6px rgba(13, 15, 20, 0.04);
+    --shadow-card: 0 0 0 1px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -10px rgba(30, 50, 100, 0.07);
+    --shadow-float: 0 0 0 1px rgba(15, 23, 42, 0.06), 0 14px 36px -8px rgba(15, 23, 42, 0.14), 0 3px 8px rgba(15, 23, 42, 0.05);
     --ease: cubic-bezier(0.2, 0, 0, 1);
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -36,7 +36,7 @@
 
   html[data-theme="dark"] {
     --bg: #0D0F14;
-    --bg-nav: rgba(22, 25, 34, 0.92);
+    --bg-nav: rgba(22, 25, 34, 0.86);
     --bg-fade-0: rgba(13, 15, 20, 0);
     --bg-fade-mid: rgba(13, 15, 20, 0.88);
     --bg-fade-1: #0D0F14;
@@ -63,8 +63,8 @@
     --red-soft: rgba(248, 113, 113, 0.16);
     --gold: #FBBF24;
     --gold-soft: rgba(251, 191, 36, 0.16);
-    --shadow-card: 0 6px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    --shadow-float: 0 18px 46px rgba(0, 0, 0, 0.6);
+    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px -12px rgba(0, 0, 0, 0.55);
+    --shadow-float: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 18px 46px -8px rgba(0, 0, 0, 0.65);
   }
 
   * {
@@ -109,8 +109,7 @@
   /* 2026 Cal AI + Bevel Borderless Soft-Elevated Cards */
   .card {
     background: var(--card);
-    border: 1px solid var(--hairline);
-    border-radius: 22px;
+    border-radius: 24px;
     box-shadow: var(--shadow-card);
     padding: 18px;
     margin-bottom: 12px;
@@ -245,15 +244,16 @@
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
   }
   .hdr-title-wrap { min-width: 0; flex: 1; }
-  .hdr-page-title { font-size: 24px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
-  .hdr-status { font-size: 11.5px; color: var(--muted); font-weight: 500; margin-top: 2px; transition: color 0.2s ease; }
+  .hdr-page-title { font-size: 26px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
+  .hdr-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 500; margin-top: 2px; transition: color 0.2s ease; }
   .hdr-status.saved-flash { color: var(--green); font-weight: 600; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
 
   .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
   .hdr-btn {
-    height: 36px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--hairline);
+    width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 999px; border: none;
     background: var(--card); color: var(--text); font-size: 12px; font-weight: 600;
-    box-shadow: var(--shadow-card);
+    box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(15, 23, 42, 0.04);
     display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer;
     transition: transform 0.14s var(--ease);
   }
@@ -265,14 +265,14 @@
   .bottom-nav-wrap {
     position: fixed; left: 50%; transform: translateX(-50%);
     bottom: 0; width: 100%; max-width: 520px; z-index: 35; pointer-events: none;
-    padding: 24px 16px 12px; padding-bottom: calc(12px + var(--safe-bottom));
+    padding: 24px 16px 12px; padding-bottom: calc(18px + var(--safe-bottom));
     background: linear-gradient(to bottom, var(--bg-fade-0) 0%, var(--bg-fade-mid) 44%, var(--bg-fade-1) 80%);
   }
   .bottom-nav {
     pointer-events: auto;
     background: var(--bg-nav);
-    backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid var(--hairline);
+    backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
+    border: none;
     border-radius: 999px;
     box-shadow: var(--shadow-float);
     padding: 5px;
@@ -419,7 +419,7 @@
 
   .macro-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
   .macro-bento {
-    background: var(--card); border: 1px solid var(--hairline);
+    background: var(--card);
     border-radius: 20px; box-shadow: var(--shadow-card);
     padding: 13px 10px; min-width: 0;
     display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
@@ -536,8 +536,15 @@
 
   /* Charts & Stats */
   .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
-  .stat-box { background: var(--surface); border-radius: 14px; padding: 11px 13px; }
-  .chart-wrap { position: relative; width: 100%; background: var(--surface); border-radius: 16px; padding: 10px; }
+  .stat-box { background: var(--surface); border-radius: 14px; padding: 11px 12px; }
+  .stat-num { font-size: 19px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+  .stat-unit { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+  .chart-wrap { position: relative; width: 100%; background: transparent; border: none; padding: 6px 0 2px; border-radius: 0; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .legend-swatch { display: inline-block; width: 10px; height: 3px; border-radius: 999px; }
+  .legend-swatch.raw { background: var(--muted); opacity: 0.55; }
+  .legend-swatch.trend { background: var(--protein); }
+  .legend-swatch.goal { background: transparent; border-top: 2px dashed var(--green); height: 0; border-radius: 0; }
   #weight-chart-canvas, #nutrition-chart-canvas { width: 100%; height: 210px; display: block; touch-action: pan-y; }
   #nutrition-chart-canvas { height: 160px; }
   .chart-tooltip {
@@ -640,13 +647,13 @@
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   background: var(--surface);
-  border-radius: 12px;
+  border-radius: 13px;
   padding: 3px;
   margin-bottom: 10px;
 }
 .seg-4-btn {
   border: none;
-  border-radius: 9px;
+  border-radius: 10px;
   padding: 6px 4px;
   font-size: 12px;
   font-weight: 600;
@@ -661,6 +668,14 @@
   color: var(--text);
   box-shadow: var(--shadow-card);
 }
+.hero-num, .macro-bento-val, .stat-box, .stat-num, .pill, .cal-cell, .weigh-inp, .unit-step-inp, .hdr-status {
+  font-variant-numeric: tabular-nums;
+}
+.btn, .chip, .seg-4-btn, .hdr-btn, .meal-add-btn, .nav-btn, .stat-box {
+  transition: transform 140ms var(--ease), background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, opacity 140ms ease;
+}
+.btn:active, .chip:active, .seg-4-btn:active { transform: scale(0.97); }
+.hdr-btn:active, .meal-add-btn:active, .nav-btn:active { transform: scale(0.94); }
 @media (max-width: 350px) {
   .macro-grid-3 { gap: 6px; }
   .macro-bento { padding: 10px 7px; }

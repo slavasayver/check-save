@@ -17,11 +17,31 @@
     return series.map(pt => padL + ((pt.ts - minTs) / tsSpan) * plotW);
   }
 
+  function traceSmoothCurve(ctx, pts) {
+    if (!pts.length) return;
+    if (pts.length === 1) {
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      return;
+    }
+    if (pts.length === 2) {
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      ctx.lineTo(pts[1][0], pts[1][1]);
+      return;
+    }
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const midX = (pts[i][0] + pts[i + 1][0]) / 2;
+      const midY = (pts[i][1] + pts[i + 1][1]) / 2;
+      ctx.quadraticCurveTo(pts[i][0], pts[i][1], midX, midY);
+    }
+    ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  }
+
   function drawWeightChart(opts) {
     const { canvas, tooltipEl, series, targetWeight, theme, t, esc, dpr = 1 } = opts;
     if (!canvas) return;
     const wrap = canvas.parentElement;
-    const rawW = wrap && wrap.clientWidth ? wrap.clientWidth - 20 : 320;
+    const rawW = wrap && wrap.clientWidth ? wrap.clientWidth : 320;
     const safeDpr = Math.min(2, dpr || 1);
     const cssW = Math.max(240, rawW);
     const cssH = 210;
@@ -35,7 +55,6 @@
     ctx.clearRect(0, 0, cssW, cssH);
 
     const cs = getComputedStyle(document.documentElement);
-    const colLine = cs.getPropertyValue('--surface-hi').trim();
     const colMuted = cs.getPropertyValue('--muted').trim();
     const colProt = cs.getPropertyValue('--protein').trim();
     const colGreen = cs.getPropertyValue('--green').trim();
@@ -63,12 +82,14 @@
     minV = Math.floor(minV - span * 0.14);
     maxV = Math.ceil(maxV + span * 0.14);
 
-    const padL = 38, padR = 12, padT = 16, padB = 24;
+    const padL = 34, padR = 18, padT = 18, padB = 26;
     const plotW = cssW - padL - padR;
     const plotH = cssH - padT - padB;
     const xs = computeTimeAxisX(series, padL, plotW);
     const xAt = i => xs[i];
     const yAt = v => padT + (1 - (v - minV) / (maxV - minV)) * plotH;
+    const isDark = theme === 'dark';
+    const fmtTick = val => (Math.abs(val - Math.round(val)) < 0.05 ? String(Math.round(val)) : val.toFixed(1));
 
     // Horizontal guide rules
     ctx.font = '500 10.5px "Golos Text", sans-serif';
@@ -77,13 +98,13 @@
     for (let g = 0; g <= 4; g++) {
       const v = minV + ((maxV - minV) * g) / 4;
       const y = Math.round(yAt(v)) + 0.5;
-      ctx.strokeStyle = colLine;
+      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(padL, y);
       ctx.lineTo(cssW - padR, y);
       ctx.stroke();
-      ctx.fillText(v.toFixed(1), padL - 6, y + 3.5);
+      ctx.fillText(fmtTick(v), padL - 6, y + 3.5);
     }
 
     // Target dashed line
@@ -97,13 +118,18 @@
     ctx.lineTo(cssW - padR, yT);
     ctx.stroke();
     ctx.restore();
+    const goalLbl = `${t.targetLine} ${targetW}`;
+    ctx.font = '600 10.5px "Golos Text", sans-serif';
+    const tw = ctx.measureText(goalLbl).width;
+    const gx = padL + 4;
+    const gy = Math.max(12, yT - 6);
+    ctx.fillStyle = colCard;
+    ctx.fillRect(gx - 3, gy - 10, tw + 6, 13);
     ctx.fillStyle = colGreen;
     ctx.textAlign = 'left';
-    ctx.font = '600 10.5px "Golos Text", sans-serif';
-    ctx.fillText(`${t.targetLine} ${targetW}`, padL + 4, Math.max(12, yT - 5));
+    ctx.fillText(goalLbl, gx, gy);
 
     // Daily raw weight polyline
-    const isDark = theme === 'dark';
     ctx.strokeStyle = isDark ? 'rgba(140, 147, 164, 0.36)' : 'rgba(124, 130, 146, 0.38)';
     ctx.lineWidth = 1.3;
     ctx.lineJoin = 'miter';
@@ -113,16 +139,22 @@
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
     ctx.stroke();
+    if (series.length <= 21) {
+      ctx.fillStyle = isDark ? 'rgba(140,147,164,0.62)' : 'rgba(94,100,114,0.52)';
+      for (let i = 0; i < series.length; i++) {
+        ctx.beginPath();
+        ctx.arc(xAt(i), yAt(series[i].w), 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     // 7-day trend area + crisp stroke
+    const trendPts = series.map((p, i) => [xAt(i), yAt(p.avg7)]);
     const areaGrad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
     areaGrad.addColorStop(0, isDark ? 'rgba(59, 130, 246, 0.22)' : 'rgba(37, 99, 235, 0.14)');
     areaGrad.addColorStop(1, 'rgba(37, 99, 235, 0.0)');
     ctx.beginPath();
-    series.forEach((pt, i) => {
-      const x = xAt(i), y = yAt(pt.avg7);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
+    traceSmoothCurve(ctx, trendPts);
     ctx.lineTo(xAt(series.length - 1), padT + plotH);
     ctx.lineTo(xAt(0), padT + plotH);
     ctx.closePath();
@@ -130,19 +162,20 @@
     ctx.fill();
 
     ctx.strokeStyle = colProt;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.5;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.beginPath();
-    series.forEach((pt, i) => {
-      const x = xAt(i), y = yAt(pt.avg7);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
+    traceSmoothCurve(ctx, trendPts);
     ctx.stroke();
 
     // Single endpoint dot
     const lastIdx = series.length - 1;
     const lx = xAt(lastIdx), ly = yAt(series[lastIdx].avg7);
+    ctx.fillStyle = isDark ? 'rgba(96, 165, 250, 0.22)' : 'rgba(29, 78, 216, 0.16)';
+    ctx.beginPath();
+    ctx.arc(lx, ly, 9.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = colCard;
     ctx.strokeStyle = colProt;
     ctx.lineWidth = 2.5;
@@ -190,7 +223,7 @@
     const { canvas, tooltipEl, targets, getDayStatus, pad2, t, esc, dpr = 1 } = opts;
     if (!canvas) return;
     const wrap = canvas.parentElement;
-    const rawW = wrap && wrap.clientWidth ? wrap.clientWidth - 20 : 320;
+    const rawW = wrap && wrap.clientWidth ? wrap.clientWidth : 320;
     const safeDpr = Math.min(2, dpr || 1);
     const cssW = Math.max(240, rawW);
     const cssH = 160;

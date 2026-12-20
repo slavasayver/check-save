@@ -24,10 +24,10 @@
   function flashStatusSaved(showToastMsg = false) {
     const st = document.getElementById('hdr-status');
     if (st) {
-      st.textContent = `${T().appTitle} · ${T().hdrSubSaved} ✓`;
+      st.innerHTML = '<span class="status-dot"></span>' + esc(`${T().appTitle} · ${T().hdrSubSaved} ✓`);
       st.classList.add('saved-flash');
       clearTimeout(statusTimer);
-      statusTimer = setTimeout(() => { st.textContent = T().hdrSubDefault; st.classList.remove('saved-flash'); }, 1500);
+      statusTimer = setTimeout(() => { st.innerHTML = '<span class="status-dot"></span>' + esc(T().hdrSubDefault); st.classList.remove('saved-flash'); }, 1500);
     }
     if (showToastMsg) showToast(T().savedToast);
   }

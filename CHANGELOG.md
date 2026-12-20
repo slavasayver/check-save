@@ -1,5 +1,12 @@
 # Changelog
 
+## - 2026-12-20
+### v1.2.3 — Native ActionBar removal & design polish
+- **Removed native "Check Save" ActionBar:** `MainActivity` now installs the splash screen, applies `AppTheme.NoActionBar`, and hides the support action bar; all three theme styles (light and night) explicitly disable both framework and AppCompat action bars/titles.
+- **Design system polish:** tinted hairline shadows for cards and floating elements, borderless `.card`/`.macro-bento`, transparent `.chart-wrap`, concentric radii, tabular numerals, larger page title, live green status dot, unified 38px header buttons with shield save icon, 18px floating tabbar bottom clearance with 18px glass blur, legend swatches, and unified tactile press transitions.
+- **Weight chart DataViz:** full-width canvas sizing, refined padding, horizontal-only hairline grid, clean Y ticks, halo behind the goal label, raw weigh-in dots for up to 21 entries, smooth quadratic 7-day trend curve, and soft halo on the latest trend point.
+- **Progress stats:** split values and units via `.stat-num` / `.stat-unit`, and replaced unicode legend glyphs with swatch elements.
+
 ## [1.2.2] - 2026-12-20
 ### Round 2 Red-Team Audit Fixes
 - **Fixed (P0) native backup export:** `exportBackup()` no longer deletes the temporary `CACHE` file in `finally` right after `Share.share()`; the file is deleted on error/cancel, stale `check-save-backup-*.json` files older than 24 hours are purged on startup, and all temporary backups are cleared on `resetAll()`.
