@@ -1,0 +1,464 @@
+// @ts-check
+// Check Save — Persistence Adapter (UMD: Browser + Node.js testable)
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.CheckSaveStorage = factory();
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const LS_KEY = 'check_save_state_v1';
+  const IDB_NAME = 'CheckSaveDB';
+  const IDB_VER = 1;
+  const STATE_DOC_PATH = 'CheckSave/state-backup.json';
+  const PHOTOS_DOC_PATH = 'CheckSave/photos-backup.json';
+  const LEGACY_DOC_PATH = 'CheckSave/autosave.json';
+  const MAX_WARNINGS = 20;
+
+  /**
+   * @param {object} deps
+   * @param {any} deps.core
+   * @param {any} [deps.localStorage]
+   * @param {any} [deps.indexedDB]
+   * @param {any} [deps.navigator]
+   * @param {any} [deps.getCapacitor]
+   * @param {any} [deps.logger]
+   */
+  function createStorage(deps) {
+    const Core = deps.core;
+    const ls = deps.localStorage;
+    const idb = deps.indexedDB;
+    const nav = deps.navigator;
+    const getCapacitor = deps.getCapacitor || (() => null);
+    const logger = deps.logger || console;
+
+    const warnings = [];
+    let dbPromise = null;
+    let idbTimedOut = false;
+    let stateTimer = null;
+    let photosTimer = null;
+    let stateWritePending = false;
+    let photosWritePending = false;
+    let backupGen = 0;
+    let inFlightStateWrite = Promise.resolve();
+    let inFlightPhotosWrite = Promise.resolve();
+
+    function logWarn(context, err) {
+      const msg = (err && err.message) ? String(err.message) : String(err || 'unknown error');
+      warnings.push({ at: Date.now(), context, msg });
+      if (warnings.length > MAX_WARNINGS) warnings.shift();
+      if (logger && typeof logger.warn === 'function') {
+        logger.warn(`[CheckSave:${context}]`, msg);
+      }
+    }
+
+    function getNativeFs() {
+      const cap = getCapacitor();
+      if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.Filesystem) {
+        return cap.Plugins.Filesystem;
+      }
+      return null;
+    }
+
+    async function canUseLegacyPublicDocsSilently(fs) {
+      try {
+        const ua = (nav && nav.userAgent) || '';
+        const m = ua.match(/Android\s+(\d+)/i);
+        if (m && Number(m[1]) >= 11) return true;
+        if (typeof fs.checkPermissions === 'function') {
+          const p = await fs.checkPermissions();
+          return Boolean(p && p.publicStorage === 'granted');
+        }
+      } catch (err) {
+        logWarn('docsPermCheck', err);
+      }
+      return false;
+    }
+
+    function openDB(timeoutMs = 2500) {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise(resolve => {
+        if (!idb) {
+          dbPromise = null;
+          resolve(null);
+          return;
+        }
+        let settled = false;
+        const timer = setTimeout(() => {
+          idbTimedOut = true;
+          logWarn('idbOpenTimeout', `IndexedDB open exceeded ${timeoutMs}ms`);
+          done(null);
+        }, timeoutMs);
+
+        const done = db => {
+          if (settled) {
+            try {
+              if (db && db.close) db.close();
+            } catch (err) {
+              logWarn('idbLateClose', err);
+            }
+            return;
+          }
+          settled = true;
+          clearTimeout(timer);
+          if (!db) {
+            dbPromise = null;
+          } else {
+            idbTimedOut = false;
+            db.onclose = () => { dbPromise = null; };
+            db.onversionchange = () => {
+              try { db.close(); } catch (err) { logWarn('idbVersionClose', err); }
+              dbPromise = null;
+            };
+          }
+          resolve(db);
+        };
+
+        try {
+          const req = idb.open(IDB_NAME, IDB_VER);
+          req.onupgradeneeded = e => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('appState')) db.createObjectStore('appState', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
+          };
+          req.onsuccess = () => done(req.result);
+          req.onerror = () => { logWarn('idbOpenErr', req.error || 'onerror'); done(null); };
+          req.onblocked = () => { logWarn('idbBlocked', 'open blocked'); done(null); };
+        } catch (err) {
+          logWarn('idbOpenThrow', err);
+          done(null);
+        }
+      });
+      return dbPromise;
+    }
+
+    async function idbGet(store, key) {
+      const db = await openDB();
+      if (!db) return null;
+      return new Promise(res => {
+        try {
+          const r = db.transaction(store, 'readonly').objectStore(store).get(key);
+          r.onsuccess = () => res(r.result || null);
+          r.onerror = () => { logWarn('idbGetErr', r.error); res(null); };
+        } catch (err) {
+          logWarn('idbGetThrow', err);
+          res(null);
+        }
+      });
+    }
+
+    async function idbGetAll(store) {
+      const db = await openDB();
+      if (!db) return [];
+      return new Promise(res => {
+        try {
+          const r = db.transaction(store, 'readonly').objectStore(store).getAll();
+          r.onsuccess = () => res(r.result || []);
+          r.onerror = () => { logWarn('idbGetAllErr', r.error); res([]); };
+        } catch (err) {
+          logWarn('idbGetAllThrow', err);
+          res([]);
+        }
+      });
+    }
+
+    async function idbPut(store, val) {
+      const db = await openDB();
+      if (!db) return false;
+      return new Promise(res => {
+        try {
+          const tx = db.transaction(store, 'readwrite');
+          tx.objectStore(store).put(val);
+          tx.oncomplete = () => res(true);
+          tx.onerror = () => { logWarn('idbPutErr', tx.error); res(false); };
+        } catch (err) {
+          logWarn('idbPutThrow', err);
+          res(false);
+        }
+      });
+    }
+
+    async function idbClear(store) {
+      const db = await openDB();
+      if (!db) return;
+      return new Promise(res => {
+        try {
+          const tx = db.transaction(store, 'readwrite');
+          tx.objectStore(store).clear();
+          tx.oncomplete = () => res();
+          tx.onerror = () => { logWarn('idbClearErr', tx.error); res(); };
+        } catch (err) {
+          logWarn('idbClearThrow', err);
+          res();
+        }
+      });
+    }
+
+    async function requestPersistentStorage() {
+      try {
+        if (nav && nav.storage && typeof nav.storage.persist === 'function') {
+          await nav.storage.persist();
+        }
+      } catch (err) {
+        logWarn('storagePersist', err);
+      }
+    }
+
+    function writeNativeStateNow(stateObj) {
+      const fs = getNativeFs();
+      if (!fs) return Promise.resolve();
+      stateWritePending = false;
+      const gen = backupGen;
+      const jsonStr = JSON.stringify({ app: 'CheckSave', kind: 'state', exportedAt: new Date().toISOString(), state: stateObj });
+      const job = (async () => {
+        if (gen !== backupGen) return;
+        try {
+          // App-private DATA storage only — never unencrypted in public DOCUMENTS
+          await fs.writeFile({ path: STATE_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
+        } catch (err) {
+          logWarn('nativeStateWrite', err);
+        }
+      })();
+      inFlightStateWrite = job;
+      return job;
+    }
+
+    function writeNativePhotosNow(photosMap) {
+      const fs = getNativeFs();
+      if (!fs) return Promise.resolve();
+      photosWritePending = false;
+      const gen = backupGen;
+      const jsonStr = JSON.stringify({ app: 'CheckSave', kind: 'photos', exportedAt: new Date().toISOString(), photos: photosMap });
+      const job = (async () => {
+        if (gen !== backupGen) return;
+        try {
+          await fs.writeFile({ path: PHOTOS_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
+        } catch (err) {
+          logWarn('nativePhotosWrite', err);
+        }
+      })();
+      inFlightPhotosWrite = job;
+      return job;
+    }
+
+    function scheduleNativeStateBackup(stateObj, immediate = false) {
+      if (!getNativeFs()) return;
+      clearTimeout(stateTimer);
+      stateWritePending = true;
+      if (immediate) {
+        writeNativeStateNow(stateObj);
+        return;
+      }
+      stateTimer = setTimeout(() => writeNativeStateNow(stateObj), 1000);
+    }
+
+    function scheduleNativePhotosBackup(photosMap, immediate = false) {
+      if (!getNativeFs()) return;
+      clearTimeout(photosTimer);
+      photosWritePending = true;
+      if (immediate) {
+        writeNativePhotosNow(photosMap);
+        return;
+      }
+      photosTimer = setTimeout(() => writeNativePhotosNow(photosMap), 1200);
+    }
+
+    async function flushNativePending(stateObj, photosMap) {
+      const tasks = [];
+      if (stateWritePending) {
+        clearTimeout(stateTimer);
+        tasks.push(writeNativeStateNow(stateObj));
+      }
+      if (photosWritePending) {
+        clearTimeout(photosTimer);
+        tasks.push(writeNativePhotosNow(photosMap));
+      }
+      if (tasks.length) await Promise.allSettled(tasks);
+    }
+
+    async function loadAllData(baseState) {
+      await requestPersistentStorage();
+      let lsData = null;
+      try {
+        const raw = ls && ls.getItem(LS_KEY);
+        if (raw) lsData = JSON.parse(raw);
+      } catch (err) {
+        logWarn('lsRead', err);
+      }
+      const idbRec = await idbGet('appState', 'main');
+      const idbData = idbRec ? idbRec.data : null;
+      let merged;
+      if (idbData && lsData) {
+        merged = Core.mergeState((lsData._updatedAt || 0) > (idbRec.updatedAt || 0) ? lsData : idbData, baseState);
+      } else {
+        merged = Core.mergeState(idbData || lsData, baseState);
+      }
+      const photoRows = await idbGetAll('photos');
+      const rawPhotos = {};
+      if (Array.isArray(photoRows)) {
+        photoRows.forEach(p => { if (p && p.id) rawPhotos[p.id] = p; });
+      }
+      return { state: merged, photos: Core.sanitizePhotos(rawPhotos) };
+    }
+
+    function saveState(stateObj, immediateNative = false) {
+      stateObj._updatedAt = Date.now();
+      let lsOk = true;
+      try {
+        if (ls) ls.setItem(LS_KEY, JSON.stringify(stateObj));
+      } catch (err) {
+        lsOk = false;
+        logWarn('lsWrite', err);
+      }
+      const idbOkPromise = idbTimedOut
+        ? Promise.resolve(false)
+        : idbPut('appState', { id: 'main', data: stateObj, updatedAt: stateObj._updatedAt });
+      scheduleNativeStateBackup(stateObj, immediateNative);
+      return { lsOk, idbOkPromise };
+    }
+
+    async function savePhoto(photoRow, allPhotosMap, immediateNative = false) {
+      const ok = await idbPut('photos', photoRow);
+      scheduleNativePhotosBackup(allPhotosMap, immediateNative);
+      return ok;
+    }
+
+    async function tryReadNativeRecovery() {
+      const fs = getNativeFs();
+      if (!fs) return null;
+
+      // 1) Prefer new split private DATA backup
+      let splitState = null;
+      let splitPhotos = {};
+      try {
+        const sr = await fs.readFile({ path: STATE_DOC_PATH, directory: 'DATA', encoding: 'utf8' });
+        if (sr && sr.data) {
+          const parsed = JSON.parse(sr.data);
+          if (parsed && parsed.state && parsed.state.onboarded) splitState = parsed.state;
+        }
+      } catch (err) {
+        // Missing file on first install is normal; only log non-"not exist" diagnostics
+        const msg = String((err && err.message) || err || '').toLowerCase();
+        if (!msg.includes('exist') && !msg.includes('not found') && !msg.includes('enoent')) {
+          logWarn('nativeStateRead', err);
+        }
+      }
+      if (splitState) {
+        try {
+          const pr = await fs.readFile({ path: PHOTOS_DOC_PATH, directory: 'DATA', encoding: 'utf8' });
+          if (pr && pr.data) {
+            const parsedP = JSON.parse(pr.data);
+            if (parsedP && parsedP.photos) splitPhotos = parsedP.photos;
+          }
+        } catch (err) {
+          const msg = String((err && err.message) || err || '').toLowerCase();
+          if (!msg.includes('exist') && !msg.includes('not found') && !msg.includes('enoent')) {
+            logWarn('nativePhotosRead', err);
+          }
+        }
+        return { state: splitState, photos: splitPhotos, source: 'split-data' };
+      }
+
+      // 2) Legacy read-only migration fallback (v1.1.1 autosave.json)
+      const candidates = [];
+      for (const dir of ['DATA', 'DOCUMENTS']) {
+        try {
+          if (dir === 'DOCUMENTS' && !(await canUseLegacyPublicDocsSilently(fs))) continue;
+          const res = await fs.readFile({ path: LEGACY_DOC_PATH, directory: dir, encoding: 'utf8' });
+          if (res && res.data) {
+            const parsed = JSON.parse(res.data);
+            if (parsed && parsed.state && parsed.state.onboarded) {
+              candidates.push({ state: parsed.state, photos: parsed.photos || {}, source: `legacy-${dir.toLowerCase()}` });
+            }
+          }
+        } catch (err) {
+          const msg = String((err && err.message) || err || '').toLowerCase();
+          if (!msg.includes('exist') && !msg.includes('not found') && !msg.includes('enoent')) {
+            logWarn(`legacyRead_${dir}`, err);
+          }
+        }
+      }
+      if (!candidates.length) return null;
+      candidates.sort((a, b) => (b.state._updatedAt || 0) - (a.state._updatedAt || 0));
+      return candidates[0];
+    }
+
+    async function resetAll() {
+      // Increment generation synchronously BEFORE any awaits so in-flight writes cannot resurrect data
+      backupGen++;
+      clearTimeout(stateTimer); stateTimer = null; stateWritePending = false;
+      clearTimeout(photosTimer); photosTimer = null; photosWritePending = false;
+      await Promise.allSettled([inFlightStateWrite, inFlightPhotosWrite]);
+      try {
+        if (ls) ls.removeItem(LS_KEY);
+      } catch (err) {
+        logWarn('lsRemove', err);
+      }
+      await idbClear('appState');
+      await idbClear('photos');
+      const fs = getNativeFs();
+      if (fs) {
+        const safeDel = async (path, dir) => {
+          try {
+            await fs.deleteFile({ path, directory: dir });
+          } catch (err) {
+            const msg = String((err && err.message) || err || '').toLowerCase();
+            if (!msg.includes('exist') && !msg.includes('not found') && !msg.includes('enoent')) {
+              logWarn(`del_${dir}_${path}`, err);
+            }
+          }
+        };
+        await safeDel(STATE_DOC_PATH, 'DATA');
+        await safeDel(PHOTOS_DOC_PATH, 'DATA');
+        await safeDel(LEGACY_DOC_PATH, 'DATA');
+        if (await canUseLegacyPublicDocsSilently(fs)) {
+          await safeDel(LEGACY_DOC_PATH, 'DOCUMENTS');
+        }
+      }
+    }
+
+    function getDiagnostics() {
+      return {
+        idbTimedOut,
+        backupGen,
+        stateWritePending,
+        photosWritePending,
+        warningCount: warnings.length,
+        recentWarnings: warnings.slice(-5)
+      };
+    }
+
+    return {
+      LS_KEY,
+      STATE_DOC_PATH,
+      PHOTOS_DOC_PATH,
+      LEGACY_DOC_PATH,
+      logWarn,
+      openDB,
+      idbGet,
+      idbGetAll,
+      idbPut,
+      idbClear,
+      loadAllData,
+      saveState,
+      savePhoto,
+      writeNativePhotosNow,
+      flushNativePending,
+      tryReadNativeRecovery,
+      resetAll,
+      getDiagnostics
+    };
+  }
+
+  return {
+    LS_KEY,
+    IDB_NAME,
+    IDB_VER,
+    STATE_DOC_PATH,
+    PHOTOS_DOC_PATH,
+    LEGACY_DOC_PATH,
+    createStorage
+  };
+});

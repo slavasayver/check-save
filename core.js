@@ -1,3 +1,11 @@
+// @ts-check
+/**
+ * @typedef {{ sex?: 'M'|'F', age?: number, height?: number, startWeight?: number, currentWeight?: number, targetWeight?: number, startDate?: string, pal?: number, deficitPct?: number, proteinPerKg?: number, useTargetForProtein?: boolean }} UserProfile
+ * @typedef {{ id: string, dataUrl: string, weight: number, date: string, savedAt: number }} PhotoEntry
+ * @typedef {{ targetKcal: number, proteinG: number }} DayTargets
+ * @typedef {{ meal: 'breakfast'|'lunch'|'snacks'|'dinner', grams: number, kcal100?: number, p100?: number, f100?: number, c100?: number, time?: string, uid?: string, foodId?: string, portionLabel?: string, portionRu?: string, portionEn?: string, ru?: string, en?: string }} FoodItem
+ * @typedef {{ bmi: number, bmr: number, tdee: number, targetKcal: number, proteinG: number, fatG: number, carbG: number, floorClamped: boolean, belowBmrWarning: boolean, deficitKcal: number, defPct: number, pBase: number, isMinor: boolean }} NutritionTargets
+ */
 // Check Save — Pure Core Logic & Security Sanitizers (Browser UMD + Node.js)
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {

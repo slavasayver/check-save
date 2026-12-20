@@ -1,11 +1,22 @@
-// Check Save v1.1.2 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
-const CACHE_NAME = 'check-save-v1.1.2';
+// Check Save v1.2.0 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
+const CACHE_NAME = 'check-save-v1.2.0';
 const ASSETS = [
   './',
   './index.html',
+  './styles.css',
   './database.js',
   './portions.js',
   './core.js',
+  './js/icons.js',
+  './js/i18n.js',
+  './js/storage.js',
+  './js/charts.js',
+  './js/photos.js',
+  './js/modals.js',
+  './js/food.js',
+  './js/views.js',
+  './js/onboarding.js',
+  './js/app.js',
   './manifest.webmanifest',
   './fonts/fonts.css',
   './fonts/GolosText-cyrillic.woff2',
@@ -36,7 +47,6 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigation so updates arrive cleanly while staying 100% offline-capable
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
