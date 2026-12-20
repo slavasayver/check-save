@@ -1,0 +1,697 @@
+// Check Save — Pure Core Logic & Security Sanitizers (Browser UMD + Node.js)
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.CheckSaveCore = factory();
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const ALLOWED_MEALS = Object.freeze(['breakfast', 'lunch', 'snacks', 'dinner']);
+  const ALLOWED_PHOTO_SLOTS = Object.freeze(['start', 'mid', 'final']);
+  const ALLOWED_CHART_SCALES = Object.freeze(['7', '30', '90', 'all']);
+  const ALLOWED_TABS = Object.freeze(['today', 'calendar', 'progress']);
+  const ALLOWED_LANGS = Object.freeze(['ru', 'en']);
+  const ALLOWED_THEMES = Object.freeze(['light', 'dark']);
+  const MIN_AGE = 16;
+  const ADULT_AGE = 18;
+  const MAX_BACKUP_BYTES = 15 * 1024 * 1024;
+  const MAX_PHOTO_DATA_URL_BYTES = 4 * 1024 * 1024; // 3 * 4 MB = 12 MB < MAX_BACKUP_BYTES (15 MB)
+  const MAX_FOOD_GRAMS = 20000;
+  const MAX_CUSTOM_FOODS = 1000;
+  const MAX_DAYS = 5000;
+  const MAX_ITEMS_PER_DAY = 200;
+  const MAX_MACRO_PER_100G = 100;
+  const MAX_KCAL_PER_100G = 900;
+  const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const SAFE_IMG_DATA_URL_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/i;
+  const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const TIME_RE = /^\d{2}:\d{2}$/;
+
+  const pad2 = n => (n < 10 ? '0' : '') + n;
+  const todayISO = (now = new Date()) => `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  const parseNum = v => {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+    if (v == null || v === '') return NaN;
+    const s = String(v).trim().replace(',', '.');
+    if (!s) return NaN;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+  };
+  const finiteOr = (v, fallback) => {
+    const n = parseNum(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+  const round1 = n => {
+    const v = parseNum(n);
+    return Number.isFinite(v) ? Math.round(v * 10) / 10 : 0;
+  };
+  const round2 = n => {
+    const v = parseNum(n);
+    return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
+  };
+  const fmtW = n => String(round2(n));
+  const fmtInt = n => Math.round(Number.isFinite(Number(n)) ? Number(n) : 0)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[m]));
+  const isSafeKey = k => typeof k === 'string' && !FORBIDDEN_KEYS.has(k);
+  const dateISOToUTC = s => {
+    const [y, m, d] = s.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  const isValidDateISO = s => {
+    if (typeof s !== 'string' || !ISO_DATE_RE.test(s)) return false;
+    const [y, m, d] = s.split('-').map(Number);
+    if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
+  const isValidTime = s => {
+    if (typeof s !== 'string' || !TIME_RE.test(s)) return false;
+    const [hh, mm] = s.split(':').map(Number);
+    return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
+  };
+  const isValidWeight = v => typeof v === 'number' && Number.isFinite(v) && v >= 25 && v <= 350;
+
+  function safeImageUrl(url) {
+    if (typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed || trimmed.length > MAX_PHOTO_DATA_URL_BYTES) return '';
+    return SAFE_IMG_DATA_URL_RE.test(trimmed) ? trimmed : '';
+  }
+
+  function cleanText(v, maxLen = 160, fallback = '') {
+    if (typeof v !== 'string') return fallback;
+    return v.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLen) || fallback;
+  }
+
+  function sanitizeWeights(rawW) {
+    const out = {};
+    if (!rawW || typeof rawW !== 'object' || Array.isArray(rawW)) return out;
+    for (const [k, v] of Object.entries(rawW)) {
+      if (!isSafeKey(k) || !isValidDateISO(k)) continue;
+      const num = parseNum(v);
+      if (Number.isFinite(num) && num >= 25 && num <= 350) {
+        out[k] = round2(num);
+      }
+    }
+    return out;
+  }
+
+  function sanitizeFoodItem(it) {
+    if (!it || typeof it !== 'object' || Array.isArray(it)) return null;
+    const meal = ALLOWED_MEALS.includes(it.meal) ? it.meal : null;
+    const grams = parseNum(it.grams);
+    if (!meal || !Number.isFinite(grams) || grams <= 0 || grams > MAX_FOOD_GRAMS) return null;
+    const kcal100 = clamp(finiteOr(it.kcal100, 0), 0, MAX_KCAL_PER_100G);
+    const p100 = clamp(finiteOr(it.p100, 0), 0, MAX_MACRO_PER_100G);
+    const f100 = clamp(finiteOr(it.f100, 0), 0, MAX_MACRO_PER_100G);
+    const c100 = clamp(finiteOr(it.c100, 0), 0, MAX_MACRO_PER_100G);
+    const rawUid = cleanText(it.uid, 64, '');
+    const time = isValidTime(it.time) ? it.time : '12:00';
+    return {
+      uid: rawUid || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
+      foodId: cleanText(it.foodId, 80, 'custom'),
+      meal,
+      grams: Math.max(1, Math.round(grams)),
+      time,
+      portionLabel: cleanText(it.portionLabel, 80, ''),
+      portionRu: cleanText(it.portionRu, 80, ''),
+      portionEn: cleanText(it.portionEn, 80, ''),
+      ru: cleanText(it.ru, 160, 'Продукт'),
+      en: cleanText(it.en, 160, 'Food'),
+      kcal100: round1(kcal100),
+      p100: round1(p100),
+      f100: round1(f100),
+      c100: round1(c100)
+    };
+  }
+
+  function sanitizeDays(rawD) {
+    const out = {};
+    if (!rawD || typeof rawD !== 'object' || Array.isArray(rawD)) return out;
+    let dayCount = 0;
+    for (const [k, d] of Object.entries(rawD)) {
+      if (dayCount >= MAX_DAYS) break;
+      if (!isSafeKey(k) || !isValidDateISO(k) || !d || typeof d !== 'object' || Array.isArray(d)) continue;
+      const items = [];
+      if (Array.isArray(d.items)) {
+        for (let i = 0; i < d.items.length && items.length < MAX_ITEMS_PER_DAY; i++) {
+          const clean = sanitizeFoodItem(d.items[i]);
+          if (clean) items.push(clean);
+        }
+      }
+      const mt = (d.mealTimes && typeof d.mealTimes === 'object' && !Array.isArray(d.mealTimes)) ? d.mealTimes : {};
+      const pickTime = (val, def) => isValidTime(val) ? val : def;
+      const dayObj = {
+        mealTimes: {
+          breakfast: pickTime(mt.breakfast, '08:30'),
+          lunch: pickTime(mt.lunch, '13:30'),
+          snacks: pickTime(mt.snacks, '16:30'),
+          dinner: pickTime(mt.dinner, '19:30')
+        },
+        items
+      };
+      if (d.targets && typeof d.targets === 'object' && !Array.isArray(d.targets)) {
+        const tk = parseNum(d.targets.targetKcal);
+        const pg = parseNum(d.targets.proteinG);
+        if (Number.isFinite(tk) && tk >= 800 && tk <= 10000 && Number.isFinite(pg) && pg >= 20 && pg <= 600) {
+          dayObj.targets = { targetKcal: Math.round(tk), proteinG: Math.round(pg) };
+        }
+      }
+      out[k] = dayObj;
+      dayCount++;
+    }
+    return out;
+  }
+
+  function sanitizeCustomFoods(rawList) {
+    const out = [];
+    if (!Array.isArray(rawList)) return out;
+    const seen = new Set();
+    for (let i = 0; i < rawList.length && out.length < MAX_CUSTOM_FOODS; i++) {
+      const f = rawList[i];
+      if (!f || typeof f !== 'object' || Array.isArray(f)) continue;
+      const id = cleanText(f.id, 80, '');
+      if (!id || !isSafeKey(id) || seen.has(id)) continue;
+      seen.add(id);
+      const mode = f.mode === 'dish' ? 'dish' : 'exact';
+      const entry = {
+        id,
+        cat: cleanText(f.cat, 32, mode === 'dish' ? 'main' : 'extras'),
+        mode,
+        ru: cleanText(f.ru, 160, ''),
+        en: cleanText(f.en, 160, ''),
+        kcal: Math.round(clamp(finiteOr(f.kcal, 0), 0, MAX_KCAL_PER_100G)),
+        p: round1(clamp(finiteOr(f.p, 0), 0, MAX_MACRO_PER_100G)),
+        f: round1(clamp(finiteOr(f.f, 0), 0, MAX_MACRO_PER_100G)),
+        c: round1(clamp(finiteOr(f.c, 0), 0, MAX_MACRO_PER_100G))
+      };
+      if (!entry.ru && !entry.en) {
+        entry.ru = 'Свой продукт';
+        entry.en = 'Custom food';
+      } else {
+        if (!entry.ru) entry.ru = entry.en;
+        if (!entry.en) entry.en = entry.ru;
+      }
+      if (mode === 'dish' && Array.isArray(f.portions)) {
+        const portions = [];
+        for (const q of f.portions.slice(0, 10)) {
+          if (!q || typeof q !== 'object') continue;
+          const g = parseNum(q.g);
+          if (!Number.isFinite(g) || g <= 0 || g > MAX_FOOD_GRAMS) continue;
+          const pru = cleanText(q.ru, 80, `${Math.round(g)}г`);
+          const pen = cleanText(q.en, 80, `${Math.round(g)}g`);
+          portions.push({ ru: pru, en: pen, g: Math.round(g) });
+        }
+        if (portions.length) entry.portions = portions;
+        if (Array.isArray(f.ingredients)) {
+          const ings = [];
+          for (const ing of f.ingredients.slice(0, 20)) {
+            if (!ing || typeof ing !== 'object') continue;
+            const g = parseNum(ing.grams);
+            if (!Number.isFinite(g) || g <= 0 || g > MAX_FOOD_GRAMS) continue;
+            ings.push({
+              id: cleanText(ing.id, 80, 'custom'),
+              ru: cleanText(ing.ru, 120, 'Ингредиент'),
+              en: cleanText(ing.en, 120, 'Ingredient'),
+              grams: Math.round(g)
+            });
+          }
+          if (ings.length) entry.ingredients = ings;
+        }
+      }
+      if (mode === 'exact' && Array.isArray(f.units)) {
+        const units = [];
+        for (const u of f.units.slice(0, 6)) {
+          if (!u || typeof u !== 'object') continue;
+          const g = parseNum(u.g);
+          if (!Number.isFinite(g) || g <= 0 || g > MAX_FOOD_GRAMS) continue;
+          const step = finiteOr(u.step, 1);
+          const quick = Array.isArray(u.quick)
+            ? u.quick.map(parseNum).filter(n => Number.isFinite(n) && n > 0 && n <= 100).slice(0, 6)
+            : [1, 2, 3, 4, 5];
+          units.push({
+            ru: cleanText(u.ru, 40, '1 шт'),
+            en: cleanText(u.en, 40, '1 pc'),
+            shortRu: cleanText(u.shortRu, 16, 'шт'),
+            shortEn: cleanText(u.shortEn, 16, 'pc'),
+            g: round1(g),
+            step: (step > 0 && step <= 10) ? step : 1,
+            quick: quick.length ? quick : [1, 2, 3, 4, 5]
+          });
+        }
+        if (units.length) entry.units = units;
+      }
+      out.push(entry);
+    }
+    return out;
+  }
+
+  function sanitizeStringList(rawList, maxLen = 200) {
+    if (!Array.isArray(rawList)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of rawList) {
+      if (typeof item !== 'string') continue;
+      const clean = cleanText(item, 80, '');
+      if (!clean || !isSafeKey(clean) || seen.has(clean)) continue;
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= maxLen) break;
+    }
+    return out;
+  }
+
+  function sanitizePhotos(rawPhotos) {
+    const out = {};
+    if (!rawPhotos || typeof rawPhotos !== 'object' || Array.isArray(rawPhotos)) return out;
+    for (const slot of ALLOWED_PHOTO_SLOTS) {
+      const p = rawPhotos[slot];
+      if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+      const safeUrl = safeImageUrl(p.dataUrl);
+      if (!safeUrl) continue;
+      const w = parseNum(p.weight);
+      out[slot] = {
+        id: slot,
+        dataUrl: safeUrl,
+        weight: (Number.isFinite(w) && w >= 25 && w <= 350) ? round2(w) : 0,
+        date: isValidDateISO(p.date) ? p.date : todayISO(),
+        savedAt: Math.max(0, Math.round(finiteOr(p.savedAt, Date.now())))
+      };
+    }
+    return out;
+  }
+
+  function sanitizeProfile(rawP, baseProfile) {
+    const p = (rawP && typeof rawP === 'object' && !Array.isArray(rawP)) ? rawP : {};
+    const sex = p.sex === 'F' ? 'F' : (p.sex === 'M' ? 'M' : baseProfile.sex);
+    const age = Math.round(clamp(finiteOr(p.age, baseProfile.age), MIN_AGE, 120));
+    const isMinor = age < ADULT_AGE;
+    const height = Math.round(clamp(finiteOr(p.height, baseProfile.height), 120, 240));
+    const startWeight = round2(clamp(finiteOr(p.startWeight, baseProfile.startWeight), 25, 350));
+    const currentWeight = round2(clamp(finiteOr(p.currentWeight, baseProfile.currentWeight), 25, 350));
+    const targetWeight = round2(clamp(finiteOr(p.targetWeight, baseProfile.targetWeight), 25, 350));
+    const pal = clamp(finiteOr(p.pal, baseProfile.pal), 1.1, 2.5);
+    const rawDef = parseNum(p.deficitPct);
+    const deficitPct = isMinor ? 0 : (Number.isFinite(rawDef) ? clamp(rawDef, 0, 35) : baseProfile.deficitPct);
+    const proteinPerKg = round1(clamp(finiteOr(p.proteinPerKg, baseProfile.proteinPerKg), 1.6, 2.2));
+    return {
+      sex,
+      age,
+      height,
+      startWeight,
+      currentWeight,
+      targetWeight,
+      startDate: isValidDateISO(p.startDate) ? p.startDate : baseProfile.startDate,
+      pal,
+      deficitPct,
+      proteinPerKg,
+      useTargetForProtein: Boolean(p.useTargetForProtein)
+    };
+  }
+
+  function mergeState(loaded, baseState) {
+    const base = baseState;
+    if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) return base;
+    const promptsRaw = (loaded.prompts && typeof loaded.prompts === 'object' && !Array.isArray(loaded.prompts)) ? loaded.prompts : {};
+    const updatedAt = parseNum(loaded._updatedAt);
+    const lastBackupAt = parseNum(loaded.lastManualBackupAt);
+    return {
+      version: 1,
+      onboarded: Boolean(loaded.onboarded),
+      lang: ALLOWED_LANGS.includes(loaded.lang) ? loaded.lang : base.lang,
+      theme: ALLOWED_THEMES.includes(loaded.theme) ? loaded.theme : base.theme,
+      activeTab: ALLOWED_TABS.includes(loaded.activeTab) ? loaded.activeTab : base.activeTab,
+      calMonth: (typeof loaded.calMonth === 'string' && /^\d{4}-\d{2}$/.test(loaded.calMonth)) ? loaded.calMonth : base.calMonth,
+      chartScale: ALLOWED_CHART_SCALES.includes(String(loaded.chartScale)) ? String(loaded.chartScale) : base.chartScale,
+      lastManualBackupAt: Number.isFinite(lastBackupAt) && lastBackupAt > 0 ? Math.round(lastBackupAt) : base.lastManualBackupAt,
+      _updatedAt: Number.isFinite(updatedAt) && updatedAt > 0 ? Math.round(updatedAt) : undefined,
+      profile: sanitizeProfile(loaded.profile, base.profile),
+      weights: sanitizeWeights(loaded.weights),
+      days: sanitizeDays(loaded.days),
+      customFoods: sanitizeCustomFoods(loaded.customFoods),
+      favorites: sanitizeStringList(loaded.favorites, 500),
+      recent: sanitizeStringList(loaded.recent, 25),
+      prompts: {
+        startDismissed: Boolean(promptsRaw.startDismissed),
+        midDismissed: Boolean(promptsRaw.midDismissed),
+        finalDismissed: Boolean(promptsRaw.finalDismissed)
+      }
+    };
+  }
+
+  function calcTargets(prof) {
+    const p = prof || {};
+    const rawW = parseNum(p.currentWeight);
+    const w = clamp(Number.isFinite(rawW) && rawW > 0 ? rawW : 70, 30, 350);
+    const rawH = parseNum(p.height);
+    const h = clamp(Number.isFinite(rawH) && rawH > 0 ? rawH : 170, 120, 240);
+    const rawAge = parseNum(p.age);
+    const isMinor = Number.isFinite(rawAge) && rawAge > 0 && rawAge < ADULT_AGE;
+    const age = Math.round(clamp(Number.isFinite(rawAge) && rawAge > 0 ? rawAge : 28, MIN_AGE, 120));
+    const rawTw = parseNum(p.targetWeight);
+    const tw = clamp(Number.isFinite(rawTw) && rawTw > 0 ? rawTw : w, 30, 350);
+    const sex = p.sex === 'F' ? 'F' : 'M';
+    const rawPal = parseNum(p.pal);
+    const pal = clamp(Number.isFinite(rawPal) && rawPal > 0 ? rawPal : 1.55, 1.1, 2.5);
+
+    const bmi = round1(w / Math.pow(h / 100, 2));
+    const bmr = sex === 'M' ? (10 * w + 6.25 * h - 5 * age + 5) : (10 * w + 6.25 * h - 5 * age - 161);
+    const tdee = bmr * pal;
+
+    const rawDef = parseNum(p.deficitPct);
+    let defPct = Number.isFinite(rawDef) ? clamp(rawDef, 0, 35) : 20;
+    if (isMinor) defPct = 0;
+
+    let deficitKcal = tdee * (defPct / 100);
+    // Cap ALL non-zero deficits at 600 kcal/day so -20% can never exceed -25% on high TDEE
+    if (defPct > 0) deficitKcal = Math.min(deficitKcal, 600);
+
+    const rawTarget = tdee - deficitKcal;
+    const minSafe = sex === 'F' ? 1200 : 1500;
+    const floorClamped = rawTarget < minSafe;
+    const targetKcal = Math.round(Math.max(minSafe, rawTarget));
+    const belowBmrWarning = targetKcal < Math.round(bmr);
+
+    const pBase = p.useTargetForProtein ? tw : w;
+    const pRate = clamp(finiteOr(p.proteinPerKg, 1.8), 1.6, 2.2);
+    let proteinG = Math.round(pBase * pRate);
+    const minFatG = Math.round(Math.min(w, pBase) * 0.65);
+    const pctFatG = Math.round((targetKcal * 0.27) / 9);
+    let fatG = Math.max(minFatG, pctFatG);
+    if (proteinG * 4 + fatG * 9 > targetKcal - 80) {
+      fatG = Math.max(20, Math.floor((targetKcal - proteinG * 4 - 80) / 9));
+    }
+    if (proteinG * 4 + fatG * 9 > targetKcal) {
+      proteinG = Math.max(40, Math.floor((targetKcal - fatG * 9) / 4));
+    }
+    const carbG = Math.max(0, Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4));
+
+    return {
+      bmi,
+      bmr: Math.round(bmr),
+      tdee: Math.round(tdee),
+      targetKcal,
+      proteinG,
+      fatG,
+      carbG,
+      floorClamped,
+      belowBmrWarning,
+      deficitKcal: Math.round(deficitKcal),
+      defPct,
+      pBase,
+      isMinor
+    };
+  }
+
+  function calcEntryMacros(item) {
+    const k = Math.max(0, finiteOr(item && item.grams, 0)) / 100;
+    return {
+      kcal: Math.round(Math.max(0, finiteOr(item && item.kcal100, 0)) * k),
+      p: round1(Math.max(0, finiteOr(item && item.p100, 0)) * k),
+      f: round1(Math.max(0, finiteOr(item && item.f100, 0)) * k),
+      c: round1(Math.max(0, finiteOr(item && item.c100, 0)) * k)
+    };
+  }
+
+  function sumDayMacros(days, dateStr) {
+    const d = days && days[dateStr];
+    if (!d || !Array.isArray(d.items) || !d.items.length) {
+      return { kcal: 0, p: 0, f: 0, c: 0, count: 0 };
+    }
+    let kcal = 0, p = 0, f = 0, c = 0;
+    for (const it of d.items) {
+      const m = calcEntryMacros(it);
+      kcal += m.kcal; p += m.p; f += m.f; c += m.c;
+    }
+    return { kcal: Math.round(kcal), p: round1(p), f: round1(f), c: round1(c), count: d.items.length };
+  }
+
+  function getDayStatus(days, dateStr, fallbackTargets) {
+    const day = days && days[dateStr];
+    const used = (day && day.targets && Number.isFinite(day.targets.targetKcal) && Number.isFinite(day.targets.proteinG))
+      ? day.targets
+      : {
+          targetKcal: Math.round(finiteOr(fallbackTargets && fallbackTargets.targetKcal, 2000)),
+          proteinG: Math.round(finiteOr(fallbackTargets && fallbackTargets.proteinG, 100))
+        };
+    const sum = sumDayMacros(days, dateStr);
+    if (sum.count === 0) return { status: 'empty', sum, star: false, targets: used };
+    const ratio = sum.kcal / Math.max(1, used.targetKcal);
+    let status = 'green';
+    if (ratio < 0.85) status = 'blue';
+    else if (ratio > 1.05) status = 'red';
+    return { status, sum, star: Math.round(sum.p) >= Math.round(used.proteinG), targets: used };
+  }
+
+  function computeWeightSeries(weights, scale) {
+    if (!weights || typeof weights !== 'object') return [];
+    const entries = Object.entries(weights)
+      .filter(([date, v]) => isValidDateISO(date) && isValidWeight(v))
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, w]) => ({ date, w, ts: dateISOToUTC(date) }));
+    if (!entries.length) return [];
+    entries.forEach((pt, idx) => {
+      const cutoff = pt.ts - 6 * 86400000;
+      let sum = 0, cnt = 0;
+      for (let j = idx; j >= 0; j--) {
+        if (entries[j].ts >= cutoff) { sum += entries[j].w; cnt++; }
+        else break;
+      }
+      pt.avg7 = round2(sum / cnt);
+    });
+    if (scale === 'all') return entries;
+    const daysBack = Math.max(1, Number(scale) || 30);
+    const minTs = entries[entries.length - 1].ts - (daysBack - 1) * 86400000;
+    const filtered = entries.filter(e => e.ts >= minTs);
+    return filtered.length >= 2 ? filtered : entries.slice(-Math.min(entries.length, daysBack));
+  }
+
+  function compute7DayFoodStats(days, refDate = new Date()) {
+    const d = new Date(refDate.getTime());
+    let kSum = 0, pSum = 0, cnt = 0;
+    for (let i = 0; i < 7; i++) {
+      const m = sumDayMacros(days, todayISO(d));
+      if (m.count > 0) { kSum += m.kcal; pSum += m.p; cnt++; }
+      d.setDate(d.getDate() - 1);
+    }
+    return { avgKcal: cnt ? Math.round(kSum / cnt) : 0, avgProt: cnt ? Math.round(pSum / cnt) : 0, daysLogged: cnt };
+  }
+
+
+  function normalizeSearch(s) {
+    return String(s == null ? '' : s)
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/[,;()\/]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  const RU_SYNONYM_GROUPS = [
+    ['курица', 'курицы', 'куриную', 'куриное', 'куриная', 'куриные', 'курин', 'курочка', 'chicken'],
+    ['яйца', 'яйцо', 'яиц', 'яичко', 'egg', 'eggs'],
+    ['говядина', 'говяж', 'говяжь', 'beef'],
+    ['свинина', 'свиной', 'свиная', 'свиные', 'свин', 'pork'],
+    ['индейка', 'индейки', 'индюш', 'turkey'],
+    ['помидор', 'помидоры', 'томат', 'томаты', 'черри', 'tomato'],
+    ['огурец', 'огурцы', 'cucumber'],
+    ['яблоко', 'яблоки', 'apple'],
+    ['банан', 'бананы', 'banana'],
+    ['греча', 'гречка', 'гречнев', 'buckwheat'],
+    ['картошка', 'картофель', 'картош', 'potato'],
+    ['семга', 'лосось', 'salmon'],
+    ['суши', 'ролл', 'роллы', 'sushi', 'roll'],
+    ['прот', 'протеин', 'сывороточн', 'whey', 'protein'],
+    ['масло', 'оливк', 'olive'],
+    ['хлеб', 'батон', 'bread'],
+    ['какао', 'шоколад', 'chocolate']
+  ];
+
+  function expandQueryToken(tok) {
+    const out = [tok];
+    for (const grp of RU_SYNONYM_GROUPS) {
+      if (grp.some(w => tok === w || (tok.length >= 4 && w.startsWith(tok)))) {
+        for (const w of grp) if (!out.includes(w)) out.push(w);
+      }
+    }
+    return out;
+  }
+
+  function compileFoodQuery(rawQuery) {
+    const q = normalizeSearch(rawQuery);
+    if (!q) return null;
+    const tokenGroups = q.split(' ').filter(Boolean).map(expandQueryToken);
+    return item => {
+      const hay = normalizeSearch(`${item && item.ru || ''} ${item && item.en || ''}`);
+      return tokenGroups.every(alts => alts.some(alt => hay.includes(alt)));
+    };
+  }
+
+  function matchesFoodQuery(item, rawQuery) {
+    const fn = compileFoodQuery(rawQuery);
+    return fn ? fn(item) : true;
+  }
+
+  function scoreFoodMatch(item, rawQuery, lang = 'ru', isFav = false, recentIdx = -1) {
+    let score = 0;
+    const q = normalizeSearch(rawQuery);
+    const primary = normalizeSearch(lang === 'ru' ? (item.ru || item.en) : (item.en || item.ru));
+    if (q) {
+      if (primary === q) score += 100;
+      else if (primary.startsWith(q)) score += 60;
+      else if (primary.includes(q)) score += 30;
+      const firstTok = q.split(' ')[0];
+      if (firstTok && primary.startsWith(firstTok)) score += 20;
+    }
+    if (isFav) score += 12;
+    if (recentIdx >= 0) score += Math.max(1, 10 - Math.min(recentIdx, 9));
+    if (Array.isArray(item.units) && item.units.length > 0) score += 2;
+    return score;
+  }
+
+  function formatCountNum(n) {
+    const rounded = Math.round(Number(n) * 100) / 100;
+    if (!Number.isFinite(rounded)) return '0';
+    return String(rounded);
+  }
+
+  function formatUnitLabel(count, unit, lang = 'ru') {
+    if (!unit) return '';
+    const cStr = formatCountNum(count);
+    const short = lang === 'ru' ? (unit.shortRu || unit.ru || 'шт') : (unit.shortEn || unit.en || 'pc');
+    const g = Math.max(1, Math.round(Number(count) * Number(unit.g)));
+    const gUnit = lang === 'ru' ? 'г' : 'g';
+    return `${cStr} ${short} (~${g} ${gUnit})`;
+  }
+
+  function formatApproxUnits(grams, unit, lang = 'ru') {
+    if (!unit || !(unit.g > 0) || !(grams > 0)) return '';
+    const cnt = Math.round((Number(grams) / Number(unit.g)) * 10) / 10;
+    const short = lang === 'ru' ? (unit.shortRu || unit.ru || 'шт') : (unit.shortEn || unit.en || 'pc');
+    return `${formatCountNum(cnt)} ${short}`;
+  }
+
+
+  function computeWeightPace(weights, targetWeight) {
+    const series = computeWeightSeries(weights, '30');
+    if (series.length < 2) return null;
+    const first = series[0];
+    const last = series[series.length - 1];
+    const spanDays = (last.ts - first.ts) / 86400000;
+    if (!(spanDays >= 3)) return null;
+    const deltaTrend = last.avg7 - first.avg7;
+    const ratePerWeek = Math.round(((deltaTrend / spanDays) * 7) * 100) / 100;
+    const tw = parseNum(targetWeight);
+    let etaWeeks = null;
+    if (Number.isFinite(tw) && tw > 0) {
+      const remain = last.avg7 - tw;
+      if (remain > 0.2 && ratePerWeek < -0.05) {
+        etaWeeks = Math.max(1, Math.round(remain / Math.abs(ratePerWeek)));
+      } else if (remain < -0.2 && ratePerWeek > 0.05) {
+        etaWeeks = Math.max(1, Math.round(Math.abs(remain) / ratePerWeek));
+      }
+    }
+    return {
+      spanDays: Math.round(spanDays),
+      ratePerWeek,
+      etaWeeks: (etaWeeks != null && etaWeeks <= 260) ? etaWeeks : null,
+      latestTrend: last.avg7
+    };
+  }
+
+  function computeRecipeMacros(ingredients, cookedGramsOverride = null) {
+    let rawG = 0, totalKcal = 0, totalP = 0, totalF = 0, totalC = 0;
+    if (Array.isArray(ingredients)) {
+      for (const ing of ingredients) {
+        if (!ing) continue;
+        const g = Math.max(0, finiteOr(ing.grams, 0));
+        if (!(g > 0)) continue;
+        rawG += g;
+        const k = g / 100;
+        totalKcal += Math.max(0, finiteOr(ing.kcal100 != null ? ing.kcal100 : ing.kcal, 0)) * k;
+        totalP += Math.max(0, finiteOr(ing.p100 != null ? ing.p100 : ing.p, 0)) * k;
+        totalF += Math.max(0, finiteOr(ing.f100 != null ? ing.f100 : ing.f, 0)) * k;
+        totalC += Math.max(0, finiteOr(ing.c100 != null ? ing.c100 : ing.c, 0)) * k;
+      }
+    }
+    const ov = parseNum(cookedGramsOverride);
+    const finalG = (Number.isFinite(ov) && ov >= 10) ? Math.round(ov) : Math.round(rawG);
+    const mult = finalG > 0 ? (100 / finalG) : 0;
+    return {
+      rawGrams: Math.round(rawG),
+      finalGrams: finalG,
+      total: { kcal: Math.round(totalKcal), p: round1(totalP), f: round1(totalF), c: round1(totalC) },
+      per100: {
+        kcal: Math.round(clamp(totalKcal * mult, 0, MAX_KCAL_PER_100G)),
+        p: round1(clamp(totalP * mult, 0, MAX_MACRO_PER_100G)),
+        f: round1(clamp(totalF * mult, 0, MAX_MACRO_PER_100G)),
+        c: round1(clamp(totalC * mult, 0, MAX_MACRO_PER_100G))
+      }
+    };
+  }
+
+  return {
+    computeWeightPace,
+    computeRecipeMacros,
+    normalizeSearch,
+    compileFoodQuery,
+    matchesFoodQuery,
+    scoreFoodMatch,
+    formatCountNum,
+    formatUnitLabel,
+    formatApproxUnits,
+    ALLOWED_MEALS,
+    ALLOWED_PHOTO_SLOTS,
+    ALLOWED_CHART_SCALES,
+    MIN_AGE,
+    ADULT_AGE,
+    MAX_BACKUP_BYTES,
+    MAX_PHOTO_DATA_URL_BYTES,
+    MAX_FOOD_GRAMS,
+    MAX_MACRO_PER_100G,
+    MAX_KCAL_PER_100G,
+    MAX_DAYS,
+    pad2,
+    todayISO,
+    dateISOToUTC,
+    parseNum,
+    finiteOr,
+    clamp,
+    round1,
+    round2,
+    fmtW,
+    fmtInt,
+    esc,
+    isSafeKey,
+    isValidDateISO,
+    isValidTime,
+    isValidWeight,
+    safeImageUrl,
+    cleanText,
+    sanitizeWeights,
+    sanitizeFoodItem,
+    sanitizeDays,
+    sanitizeCustomFoods,
+    sanitizeStringList,
+    sanitizePhotos,
+    sanitizeProfile,
+    mergeState,
+    calcTargets,
+    calcEntryMacros,
+    sumDayMacros,
+    getDayStatus,
+    computeWeightSeries,
+    compute7DayFoodStats
+  };
+});
