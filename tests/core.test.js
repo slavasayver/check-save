@@ -120,7 +120,7 @@ test('mergeState & sanitizers: blocks prototype pollution and invalid backup pay
   assert.equal(({}).polluted, undefined);
   assert.equal(merged.lang, 'ru');
   assert.equal(merged.theme, 'light');
-  assert.equal(merged.profile.age, 18);
+  assert.equal(merged.profile.age, 16); // clamped to MIN_AGE=16, never rewritten to 18
   assert.equal(merged.profile.height, 240);
   assert.equal(merged.profile.currentWeight, 82.45);
   assert.equal(merged.profile.deficitPct, 0);
@@ -186,6 +186,7 @@ test('database.js integrity: no duplicate IDs, valid finite non-negative macros 
     assert.ok(item.ru && item.en, `missing localized name for ${item.id}`);
     for (const field of ['kcal', 'p', 'f', 'c']) {
       assert.ok(typeof item[field] === 'number' && Number.isFinite(item[field]) && item[field] >= 0, `bad ${field} on ${item.id}`);
+      if (field !== 'kcal') assert.ok(item[field] <= 100, `macro > 100g on ${item.id}: ${field}=${item[field]}`);
     }
     if (item.mode === 'dish') {
       assert.ok(Array.isArray(item.portions) && item.portions.length > 0, `missing portions on ${item.id}`);
@@ -331,4 +332,81 @@ test('round2 & fmtW preserve smart-scale 0.01 kg precision (e.g. 77.65 kg)', () 
   const s = Core.computeWeightSeries(w, 'all');
   assert.equal(s[1].w, 77.65);
   assert.equal(s[1].avg7, 78.33); // (79 + 77.65) / 2 = 78.325 -> 78.33
+});
+
+test('v1.1.2 regression: ages 16-17 stay preserved through mergeState and permanently lock deficitPct=0', () => {
+  for (const minorAge of [16, 17]) {
+    const merged = Core.mergeState({
+      ...makeBaseState(),
+      profile: { ...makeBaseState().profile, age: minorAge, deficitPct: 25 }
+    }, makeBaseState());
+    assert.equal(merged.profile.age, minorAge);
+    assert.equal(merged.profile.deficitPct, 0);
+    const tg = Core.calcTargets(merged.profile);
+    assert.equal(tg.isMinor, true);
+    assert.equal(tg.defPct, 0);
+    assert.equal(tg.deficitKcal, 0);
+  }
+  const adult = Core.mergeState({
+    ...makeBaseState(),
+    profile: { ...makeBaseState().profile, age: 18, deficitPct: 20 }
+  }, makeBaseState());
+  assert.equal(adult.profile.age, 18);
+  assert.equal(adult.profile.deficitPct, 20);
+  assert.equal(Core.calcTargets(adult.profile).isMinor, false);
+});
+
+test('v1.1.2 regression: isValidDateISO and isValidTime reject impossible calendar dates & times', () => {
+  assert.equal(Core.isValidDateISO('2026-12-20'), true);
+  assert.equal(Core.isValidDateISO('2024-02-29'), true);
+  assert.equal(Core.isValidDateISO('2026-02-29'), false);
+  assert.equal(Core.isValidDateISO('2026-99-99'), false);
+  assert.equal(Core.isValidDateISO('2026-00-10'), false);
+  assert.equal(Core.isValidTime('00:00'), true);
+  assert.equal(Core.isValidTime('23:59'), true);
+  assert.equal(Core.isValidTime('24:00'), false);
+  assert.equal(Core.isValidTime('99:99'), false);
+
+  const w = Core.sanitizeWeights({ '2026-99-99': 80, '2026-02-31': 81, '2026-12-01': 82 });
+  assert.deepEqual(Object.keys(w), ['2026-12-01']);
+  const series = Core.computeWeightSeries(w, 'all');
+  assert.ok(Number.isFinite(series[0].ts) && Number.isFinite(series[0].avg7));
+
+  const d = Core.sanitizeDays({
+    '2026-12-01': {
+      mealTimes: { breakfast: '99:99', lunch: '13:15' },
+      items: [{ meal: 'lunch', grams: 100, time: '25:00', kcal100: 150, p100: 10, f100: 5, c100: 15 }]
+    }
+  });
+  assert.equal(d['2026-12-01'].mealTimes.breakfast, '08:30');
+  assert.equal(d['2026-12-01'].mealTimes.lunch, '13:15');
+  assert.equal(d['2026-12-01'].items[0].time, '12:00');
+});
+
+test('v1.1.2 regression: physical macro & kcal limits (<=100g / <=900 kcal per 100g)', () => {
+  const item = Core.sanitizeFoodItem({ meal: 'lunch', grams: 100, kcal100: 999, p100: 999, f100: 999, c100: 999 });
+  assert.equal(item.kcal100, 900);
+  assert.equal(item.p100, 100);
+  assert.equal(item.f100, 100);
+  assert.equal(item.c100, 100);
+
+  const rm = Core.computeRecipeMacros([{ grams: 500, kcal100: 884, p100: 0, f100: 100, c100: 0 }], 10);
+  assert.equal(rm.per100.kcal, 900);
+  assert.equal(rm.per100.f, 100);
+
+  assert.ok(Core.MAX_PHOTO_DATA_URL_BYTES * 3 < Core.MAX_BACKUP_BYTES);
+});
+
+test('v1.1.2 regression: compileFoodQuery matches matchesFoodQuery identically', () => {
+  const sample = [
+    { id: '1', ru: 'Куриная грудка', en: 'Chicken breast' },
+    { id: '2', ru: 'Свёкла вареная', en: 'Boiled beetroot' },
+    { id: '3', ru: 'Овсянка сухая', en: 'Dry oats' }
+  ];
+  for (const q of ['курица', 'свекла', 'chicken', 'вареная', '']) {
+    const fn = Core.compileFoodQuery(q);
+    for (const it of sample) {
+      assert.equal(fn ? fn(it) : true, Core.matchesFoodQuery(it, q));
+    }
+  }
 });

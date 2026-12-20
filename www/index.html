@@ -677,7 +677,7 @@
       "@id": "https://slavasayver.github.io/check-save/#app",
       "name": "Check Save",
       "alternateName": "Чек Сейв",
-      "softwareVersion": "1.1.1",
+      "softwareVersion": "1.1.2",
       "operatingSystem": "Android, Web",
       "applicationCategory": "HealthApplication",
       "url": "https://slavasayver.github.io/check-save/",
@@ -938,6 +938,10 @@
       weightRangeErr: 'Введите вес от 25 до 350 кг',
       ageMinErr: 'До 18 лет дефицит отключён — установлено поддержание (0%, TDEE). Минимум для дефицита: 18 лет.',
       exportOk: 'Резервная копия создана',
+      exportErr: 'Не удалось экспортировать резервную копию',
+      minorLockHint: 'Режим 16–17 лет: только поддержание (0%, TDEE). Дефицит доступен с 18 лет.',
+      editCustomBtn: 'Изменить',
+      delCustomBtn: 'Удалить',
       confirmOk: 'Подтвердить',
       confirmDeleteAction: 'Удалить всё',
       proteinRateLabel: 'Норма белка',
@@ -985,7 +989,7 @@
       showMore: 'Показать ещё...',
       foundCount: 'Найдено',
       noMatches: 'Ничего не найдено. Нажмите «+ Свое»!',
-      aboutDev: 'Check Save v1.1.1 · Разработчик: slavasayver',
+      aboutDev: 'Check Save v1.1.2 · Разработчик: slavasayver',
       aboutDesc: '100% автономный трекер питания и белка без рекламы, серверов и подписок.',
       aboutDisclaimer: 'Носит информационный характер и не заменяет консультацию врача.',
       infoGotIt: 'Понятно',
@@ -1156,6 +1160,10 @@
       weightRangeErr: 'Enter weight between 25 and 350 kg',
       ageMinErr: 'Deficit disabled under 18 — set to Maintenance (0% TDEE). Minimum age for deficit: 18.',
       exportOk: 'Backup file exported',
+      exportErr: 'Failed to export backup file',
+      minorLockHint: 'Ages 16–17 mode: Maintenance only (0% TDEE). Deficit unlocks at 18+.',
+      editCustomBtn: 'Edit',
+      delCustomBtn: 'Delete',
       confirmOk: 'Confirm',
       confirmDeleteAction: 'Reset All',
       proteinRateLabel: 'Protein Target',
@@ -1203,7 +1211,7 @@
       showMore: 'Show more...',
       foundCount: 'Found',
       noMatches: 'No matches. Try "+ Custom"!',
-      aboutDev: 'Check Save v1.1.1 · Built by slavasayver',
+      aboutDev: 'Check Save v1.1.2 · Built by slavasayver',
       aboutDesc: '100% offline calorie & protein tracker with zero ads, servers, or subscriptions.',
       aboutDisclaimer: 'For informational purposes only; not medical advice.',
       infoGotIt: 'Got it',
@@ -1223,10 +1231,11 @@
   const Core = window.CheckSaveCore;
   if (!Core) { console.error('CheckSaveCore (core.js) failed to load'); return; }
   const {
-    MAX_BACKUP_BYTES, MAX_FOOD_GRAMS, pad2, todayISO, parseNum, finiteOr, clamp,
-    round1, round2, fmtW, fmtInt, esc, safeImageUrl, isValidWeight, sanitizeWeights, sanitizeDays,
+    MIN_AGE, ADULT_AGE, MAX_BACKUP_BYTES, MAX_FOOD_GRAMS, MAX_MACRO_PER_100G, MAX_KCAL_PER_100G,
+    pad2, todayISO, dateISOToUTC, parseNum, finiteOr, clamp,
+    round1, round2, fmtW, fmtInt, esc, safeImageUrl, isValidTime, isValidWeight, sanitizeWeights, sanitizeDays,
     sanitizePhotos, sanitizeCustomFoods,
-    matchesFoodQuery, scoreFoodMatch, formatCountNum, formatUnitLabel, formatApproxUnits,
+    compileFoodQuery, matchesFoodQuery, scoreFoodMatch, formatCountNum, formatUnitLabel, formatApproxUnits,
     computeWeightPace, computeRecipeMacros
   } = Core;
   const nowTimeStr = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
@@ -1257,7 +1266,7 @@
 
   let state = defaultState();
   let photos = {};
-  let dbPromise = null;
+  let dbPromise = null, idbTimedOut = false;
 
   // ==================== 4. 4-LEVEL PERSISTENCE & UNDO ====================
   function openDB() {
@@ -1275,12 +1284,13 @@
         if (!db) {
           dbPromise = null; // allow retry after transient cold-start timeout
         } else {
+          idbTimedOut = false;
           db.onclose = () => { dbPromise = null; };
           db.onversionchange = () => { try { db.close(); } catch {} dbPromise = null; };
         }
         resolve(db);
       };
-      const timer = setTimeout(() => done(null), 2500);
+      const timer = setTimeout(() => { idbTimedOut = true; done(null); }, 2500);
       try {
         const req = indexedDB.open(IDB_NAME, IDB_VER);
         req.onupgradeneeded = e => {
@@ -1330,31 +1340,34 @@
     return false;
   }
 
-  let docBackupTimer = null, nativeWritePending = false, nativeBackupGen = 0;
-  async function writeNativeBackupNow() {
+  let docBackupTimer = null, nativeWritePending = false, nativeBackupGen = 0, inFlightNativeWrite = Promise.resolve();
+  function writeNativeBackupNow() {
     const cap = window.Capacitor;
-    if (!cap || !cap.isNativePlatform || !cap.isNativePlatform() || !cap.Plugins || !cap.Plugins.Filesystem) return;
+    if (!cap || !cap.isNativePlatform || !cap.isNativePlatform() || !cap.Plugins || !cap.Plugins.Filesystem) {
+      return Promise.resolve();
+    }
     nativeWritePending = false;
     const gen = nativeBackupGen;
     const fs = cap.Plugins.Filesystem;
     const jsonStr = JSON.stringify({ app: 'CheckSave', exportedAt: new Date().toISOString(), state, photos });
-    if (gen !== nativeBackupGen) return;
-    try {
-      await fs.writeFile({ path: AUTOSAVE_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
-    } catch {}
-    if (gen !== nativeBackupGen) return;
-    try {
-      if (await canUsePublicDocsSilently(fs)) {
-        if (gen !== nativeBackupGen) return;
-        await fs.writeFile({ path: AUTOSAVE_DOC_PATH, data: jsonStr, directory: 'DOCUMENTS', encoding: 'utf8', recursive: true });
+    const job = (async () => {
+      if (gen !== nativeBackupGen) return;
+      try {
+        // Store auto-recovery backup strictly inside app-private DATA (never unencrypted in public DOCUMENTS)
+        await fs.writeFile({ path: AUTOSAVE_DOC_PATH, data: jsonStr, directory: 'DATA', encoding: 'utf8', recursive: true });
+      } catch (err) {
+        console.warn('Private native backup failed:', err);
       }
-    } catch {}
+    })();
+    inFlightNativeWrite = job;
+    return job;
   }
 
   async function deleteNativeBackups() {
     nativeBackupGen++;
     clearTimeout(docBackupTimer); docBackupTimer = null;
     nativeWritePending = false;
+    try { await inFlightNativeWrite; } catch {}
     const cap = window.Capacitor;
     if (!cap || !cap.isNativePlatform || !cap.isNativePlatform() || !cap.Plugins || !cap.Plugins.Filesystem) return;
     const fs = cap.Plugins.Filesystem;
@@ -1398,7 +1411,7 @@
   async function loadAllData() {
     await requestPersistentStorage();
     let lsData = null;
-    try { const raw = localStorage.getItem(LS_KEY); if (raw) lsData = JSON.parse(raw); } catch {}
+    try { const raw = localStorage.getItem(LS_KEY); if (raw) lsData = JSON.parse(raw); } catch (err) { console.warn('localStorage read failed:', err); }
     const idbRec = await idbGet('appState', 'main');
     const idbData = idbRec ? idbRec.data : null;
     if (idbData && lsData) state = mergeState((lsData._updatedAt || 0) > (idbRec.updatedAt || 0) ? lsData : idbData);
@@ -1441,8 +1454,10 @@
   function saveState(silentToast = false, immediateNative = false) {
     state._updatedAt = Date.now();
     let lsOk = true;
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch { lsOk = false; }
-    const idbOkPromise = idbPut('appState', { id: 'main', data: state, updatedAt: state._updatedAt });
+    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (err) { lsOk = false; console.warn('localStorage write failed:', err); }
+    const idbOkPromise = idbTimedOut
+      ? Promise.resolve(false)
+      : idbPut('appState', { id: 'main', data: state, updatedAt: state._updatedAt });
     scheduleNativeDocBackup(immediateNative);
     if (!lsOk) {
       idbOkPromise.then(idbOk => {
@@ -1856,7 +1871,7 @@
       }
       catsEl.classList.remove('hidden');
       if (lastModeRendered !== mode) {
-        catsEl.innerHTML = Object.entries(catMap).map(([k, lbl]) => `<button class="chip ${cat===k?'active':''}" data-cat="${k}">${esc(lbl)}</button>`).join('');
+        catsEl.innerHTML = Object.entries(catMap).map(([k, lbl]) => `<button class="chip ${cat===k?'active':''}" data-cat="${esc(k)}">${esc(lbl)}</button>`).join('');
         catsEl.classList.remove('view-fade'); void catsEl.offsetWidth; catsEl.classList.add('view-fade');
         catsEl.querySelectorAll('[data-cat]').forEach(b => {
           b.onclick = () => {
@@ -1877,14 +1892,16 @@
     const renderPickerList = (animateList = true) => {
       syncCategoriesBar();
       const all = getAllFoods(), q = query.trim();
+      const matchQuery = q ? compileFoodQuery(q) : null;
       const favSet = new Set(state.favorites);
+      const customIdSet = new Set((state.customFoods || []).map(cf => cf.id));
       let list = all.filter(item => {
         if (mode === 'exact' && item.mode !== 'exact') return false;
         if (mode === 'dish' && item.mode !== 'dish') return false;
         if (mode === 'fav' && !favSet.has(item.id)) return false;
         if (mode === 'recent' && !state.recent.includes(item.id)) return false;
         if (cat !== 'all' && item.cat !== cat) return false;
-        if (q && !matchesFoodQuery(item, q)) return false;
+        if (matchQuery && !matchQuery(item)) return false;
         return true;
       });
       if (mode === 'recent' && !q) {
@@ -1900,7 +1917,8 @@
       if (!list.length) { listEl.innerHTML = `<div class="sub-card muted" style="text-align:center;padding:24px;">${esc(t.noMatches)}</div>`; return; }
 
       listEl.innerHTML = list.slice(0, showLimit).map(item => {
-        const isFav = state.favorites.includes(item.id);
+        const isFav = favSet.has(item.id);
+        const isCustom = customIdSet.has(item.id);
         const firstUnit = (item.mode === 'exact' && Array.isArray(item.units) && item.units.length) ? item.units[0] : null;
         let metaHtml = '';
         if (firstUnit) {
@@ -1926,6 +1944,7 @@
                 ${metaHtml}
               </div>
             </div>
+            ${isCustom ? `<button type="button" class="food-del-btn" data-edit-custom="${esc(item.id)}" title="${esc(t.editCustomBtn)}">✎</button><button type="button" class="food-del-btn" data-del-custom="${esc(item.id)}" title="${esc(t.delCustomBtn)}">×</button>` : ''}
             <button class="fav-btn ${isFav ? 'is-fav' : ''}" data-fav="${esc(item.id)}">★</button>
           </div>`;
       }).join('') + (list.length > showLimit ? `<button class="btn" id="pk-more" style="width:100%;margin-top:6px;">${esc(t.showMore)} (${list.length - showLimit})</button>` : '');
@@ -1933,9 +1952,39 @@
       if (animateList) { listEl.classList.remove('view-fade'); void listEl.offsetWidth; listEl.classList.add('view-fade'); }
 
       listEl.querySelectorAll('[data-fav]').forEach(b => { b.onclick = e => { e.stopPropagation(); toggleFav(b.getAttribute('data-fav')); renderPickerList(false); }; });
+      listEl.querySelectorAll('[data-edit-custom]').forEach(b => {
+        b.onclick = e => {
+          e.stopPropagation();
+          const cid = b.getAttribute('data-edit-custom');
+          const existing = (state.customFoods || []).find(cf => cf.id === cid);
+          if (!existing) return;
+          const curState = { mode, cat, query, showLimit, scrollTop: bodyEl ? bodyEl.scrollTop : 0 };
+          openCustomFoodModal(() => openFoodPicker(dateStr, mealKey, onDone, curState), existing);
+        };
+      });
+      listEl.querySelectorAll('[data-del-custom]').forEach(b => {
+        b.onclick = e => {
+          e.stopPropagation();
+          const cid = b.getAttribute('data-del-custom');
+          const idx = (state.customFoods || []).findIndex(cf => cf.id === cid);
+          if (idx === -1) return;
+          const removed = state.customFoods[idx];
+          state.customFoods.splice(idx, 1);
+          state.favorites = state.favorites.filter(id => id !== cid);
+          state.recent = state.recent.filter(id => id !== cid);
+          saveState(true);
+          renderPickerList(false);
+          const nm = foodName(removed);
+          showToast(`${t.deletedToast}: ${nm.length > 22 ? nm.slice(0, 21).trim() + '…' : nm}`, () => {
+            state.customFoods.splice(Math.min(idx, state.customFoods.length), 0, removed);
+            saveState(true);
+            renderPickerList(false);
+          });
+        };
+      });
       listEl.querySelectorAll('[data-pick]').forEach(el => {
         el.onclick = () => {
-          const food = getAllFoods().find(x => x.id === el.getAttribute('data-pick'));
+          const food = all.find(x => x.id === el.getAttribute('data-pick'));
           const curState = { mode, cat, query, showLimit, scrollTop: bodyEl ? bodyEl.scrollTop : 0 };
           if (food) openAddFoodDetail(dateStr, mealKey, food, onDone, null, () => openFoodPicker(dateStr, mealKey, onDone, curState));
         };
@@ -2282,7 +2331,7 @@
     document.getElementById('fd-save').onclick = () => {
       const rawG = parseNum(gramsEl.value);
       if (!Number.isFinite(rawG) || rawG <= 0 || rawG > MAX_FOOD_GRAMS) { showToast(t.gramsErr); gramsEl.focus(); return; }
-      const g = Math.max(1, Math.round(rawG)), tm = timeEl.value || nowTimeStr(), day = ensureDay(dateStr);
+      const g = Math.max(1, Math.round(rawG)), tm = isValidTime(timeEl.value) ? timeEl.value : nowTimeStr(), day = ensureDay(dateStr);
       const selPortionLabel = isRu ? selPortionRu : selPortionEn;
       if (existingEntry) {
         const mealSel = document.getElementById('fd-meal');
@@ -2302,10 +2351,24 @@
     updatePrev();
   }
 
-  function openCustomFoodModal(onCreated) {
+  function openCustomFoodModal(onCreated, existingFood = null) {
     const t = T(), isRu = state.lang === 'ru';
-    let cMode = 'exact'; // 'exact' | 'dish' | 'recipe'
-    const draft = {
+    const isEdit = Boolean(existingFood && existingFood.id);
+    const allFoodsCache = getAllFoods();
+    let cMode = isEdit ? (existingFood.mode === 'dish' ? 'dish' : 'exact') : 'exact';
+    const firstPortion = isEdit && Array.isArray(existingFood.portions) && existingFood.portions[0];
+    const firstUnit = isEdit && Array.isArray(existingFood.units) && existingFood.units[0];
+    const draft = isEdit ? {
+      ru: existingFood.ru || '', en: existingFood.en || '',
+      pname: firstPortion ? (isRu ? firstPortion.ru : firstPortion.en) : (isRu ? '1 порция' : '1 serving'),
+      pgrams: firstPortion ? String(firstPortion.g) : '100',
+      unitG: firstUnit ? String(firstUnit.g) : '',
+      kcal: firstPortion ? String(Math.round(existingFood.kcal * firstPortion.g / 100)) : String(existingFood.kcal),
+      p: firstPortion ? String(round1(existingFood.p * firstPortion.g / 100)) : String(existingFood.p),
+      f: firstPortion ? String(round1(existingFood.f * firstPortion.g / 100)) : String(existingFood.f),
+      c: firstPortion ? String(round1(existingFood.c * firstPortion.g / 100)) : String(existingFood.c),
+      rcpQuery: '', rcpCookedG: '', rcpServings: '1', rcpItems: []
+    } : {
       ru: '', en: '', pname: isRu ? '1 порция' : '1 serving', pgrams: '250', unitG: '',
       kcal: '180', p: '14', f: '6', c: '16',
       rcpQuery: '', rcpCookedG: '', rcpServings: '1', rcpItems: []
@@ -2375,10 +2438,10 @@
       openModal(`
         <div class="modal-head"><div class="bold" style="font-size:16px;">${esc(t.customTitle)}</div><button class="btn btn-icon" id="cf-x">×</button></div>
         <div class="modal-body">
-          <div class="grid-3" style="margin-bottom:12px;">
+          <div class="${isEdit ? 'grid-2' : 'grid-3'}" style="margin-bottom:12px;">
             <button type="button" class="chip ${cMode==='exact'?'active':''}" id="cf-m-exact" style="justify-content:center;">${esc(t.customModeExact)}</button>
             <button type="button" class="chip ${cMode==='dish'?'active':''}" id="cf-m-dish" style="justify-content:center;">${esc(t.customModeDish)}</button>
-            <button type="button" class="chip ${cMode==='recipe'?'active':''}" id="cf-m-recipe" style="justify-content:center;">${esc(t.customModeRecipe)}</button>
+            ${isEdit ? '' : `<button type="button" class="chip ${cMode==='recipe'?'active':''}" id="cf-m-recipe" style="justify-content:center;">${esc(t.customModeRecipe)}</button>`}
           </div>
           ${isRu ? fieldRu + fieldEn : fieldEn + fieldRu}
           ${bodyFields}
@@ -2388,7 +2451,7 @@
       document.getElementById('cf-x').onclick = closeModal;
       document.getElementById('cf-m-exact').onclick = () => { saveDraft(); cMode = 'exact'; renderCustom(); };
       document.getElementById('cf-m-dish').onclick = () => { saveDraft(); cMode = 'dish'; renderCustom(); };
-      document.getElementById('cf-m-recipe').onclick = () => { saveDraft(); cMode = 'recipe'; renderCustom(); };
+      const rcpTabBtn = document.getElementById('cf-m-recipe'); if (rcpTabBtn) rcpTabBtn.onclick = () => { saveDraft(); cMode = 'recipe'; renderCustom(); };
 
       if (cMode === 'recipe') {
         const srch = document.getElementById('rcp-search');
@@ -2396,8 +2459,9 @@
         const drawResults = () => {
           const q = draft.rcpQuery.trim();
           if (!q) { resBox.innerHTML = ''; return; }
-          const hits = getAllFoods()
-            .filter(f => matchesFoodQuery(f, q))
+          const matchFn = compileFoodQuery(q);
+          const hits = allFoodsCache
+            .filter(f => !matchFn || matchFn(f))
             .sort((a, b) => scoreFoodMatch(b, q, state.lang, false, -1) - scoreFoodMatch(a, q, state.lang, false, -1))
             .slice(0, 8);
           resBox.innerHTML = hits.map(f => {
@@ -2460,22 +2524,25 @@
           };
         } else {
           const kcal = clamp(finiteOr(draft.kcal, 0), 0, 10000);
-          const p = clamp(finiteOr(draft.p, 0), 0, 1000);
-          const f = clamp(finiteOr(draft.f, 0), 0, 1000);
-          const c = clamp(finiteOr(draft.c, 0), 0, 1000);
+          const p = clamp(finiteOr(draft.p, 0), 0, 2000);
+          const f = clamp(finiteOr(draft.f, 0), 0, 2000);
+          const c = clamp(finiteOr(draft.c, 0), 0, 2000);
           entry = {
-            id: 'custom_' + uid(), cat: cMode === 'dish' ? 'main' : 'extras', mode: cMode,
+            id: isEdit ? existingFood.id : ('custom_' + uid()), cat: cMode === 'dish' ? 'main' : 'extras', mode: cMode,
             ru: ru || en || (isRu ? 'Свой продукт' : 'Custom food'), en: en || ru || 'Custom food',
-            kcal: Math.round(Math.min(1000, kcal)), p: round1(p), f: round1(f), c: round1(c)
+            kcal: Math.round(clamp(kcal, 0, MAX_KCAL_PER_100G)),
+            p: round1(clamp(p, 0, MAX_MACRO_PER_100G)),
+            f: round1(clamp(f, 0, MAX_MACRO_PER_100G)),
+            c: round1(clamp(c, 0, MAX_MACRO_PER_100G))
           };
           if (cMode === 'dish') {
             const pg = Math.round(clamp(finiteOr(draft.pgrams, 250), 10, MAX_FOOD_GRAMS));
             const pLbl = draft.pname.trim() || `${pg}${t.g}`;
             const mult = 100 / pg;
-            entry.kcal = Math.round(Math.min(1000, kcal * mult));
-            entry.p = round1(Math.min(1000, p * mult));
-            entry.f = round1(Math.min(1000, f * mult));
-            entry.c = round1(Math.min(1000, c * mult));
+            entry.kcal = Math.round(clamp(kcal * mult, 0, MAX_KCAL_PER_100G));
+            entry.p = round1(clamp(p * mult, 0, MAX_MACRO_PER_100G));
+            entry.f = round1(clamp(f * mult, 0, MAX_MACRO_PER_100G));
+            entry.c = round1(clamp(c * mult, 0, MAX_MACRO_PER_100G));
             entry.portions = [{ ru: `${pLbl} (~${pg}г)`, en: `${pLbl} (~${pg}g)`, g: pg }];
           } else {
             const ug = parseNum(draft.unitG);
@@ -2485,7 +2552,14 @@
           }
         }
         entry = sanitizeCustomFoods([entry])[0] || entry;
-        state.customFoods.unshift(entry); saveState(); closeModal(); if (onCreated) onCreated(entry);
+        if (isEdit) {
+          const eIdx = state.customFoods.findIndex(cf => cf.id === existingFood.id);
+          if (eIdx >= 0) state.customFoods[eIdx] = entry;
+          else state.customFoods.unshift(entry);
+        } else {
+          state.customFoods.unshift(entry);
+        }
+        saveState(); closeModal(); if (onCreated) onCreated(entry);
       };
     };
     renderCustom();
@@ -2497,9 +2571,8 @@
   function getYesterdayWeight(dateStr) { const keys = Object.keys(state.weights).filter(k => k < dateStr && isValidW(state.weights[k])).sort(); return keys.length ? state.weights[keys[keys.length - 1]] : null; }
 
   function prevDayISO(dateStr) {
-    const d = new Date(dateStr + 'T12:00:00');
-    d.setDate(d.getDate() - 1);
-    return todayISO(d);
+    const d = new Date(dateISOToUTC(dateStr) - 86400000);
+    return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
   }
 
   function renderMealBlock(dateStr, mealKey, dayData) {
@@ -2555,7 +2628,7 @@
   }
 
   function bindMealHandlers(container, dateStr, onChanged) {
-    container.querySelectorAll('[data-meal-time]').forEach(inp => { inp.onchange = () => { ensureDay(dateStr).mealTimes[inp.getAttribute('data-meal-time')] = inp.value; saveState(); }; });
+    container.querySelectorAll('[data-meal-time]').forEach(inp => { inp.onchange = () => { if (isValidTime(inp.value)) { ensureDay(dateStr).mealTimes[inp.getAttribute('data-meal-time')] = inp.value; saveState(); } }; });
     container.querySelectorAll('[data-add-meal]').forEach(btn => { btn.onclick = () => openFoodPicker(dateStr, btn.getAttribute('data-add-meal'), onChanged); });
     container.querySelectorAll('[data-copy-prev]').forEach(btn => {
       btn.onclick = () => {
@@ -2868,7 +2941,9 @@
     const span = Math.max(2, maxV - minV);
     minV = Math.floor(minV - span * 0.14); maxV = Math.ceil(maxV + span * 0.14);
     const padL = 38, padR = 12, padT = 16, padB = 24, plotW = cssW - padL - padR, plotH = cssH - padT - padB;
-    const xAt = i => padL + (i / (series.length - 1)) * plotW;
+    const minTs = series[0].ts, maxTs = series[series.length - 1].ts;
+    const tsSpan = Math.max(86400000, maxTs - minTs);
+    const xAt = i => padL + ((series[i].ts - minTs) / tsSpan) * plotW;
     const yAt = v => padT + (1 - (v - minV) / (maxV - minV)) * plotH;
 
     // 1) Crisp minimalist horizontal guide rules
@@ -3097,7 +3172,7 @@
               <button type="button" class="seg-ctrl-btn ${prof.sex==='F'?'active':''}" data-setsex="F">${state.lang==='ru'?'Ж':'F'}</button>
             </div>
           </div>
-          <div class="form-row"><label>${esc(t.age)}</label><input type="number" inputmode="numeric" min="18" max="120" class="input" id="set-age" value="${prof.age}" /></div>
+          <div class="form-row"><label>${esc(t.age)}</label><input type="number" inputmode="numeric" min="${MIN_AGE}" max="120" class="input" id="set-age" value="${prof.age}" /></div>
           <div class="form-row"><label>${esc(t.height)}</label><input type="number" inputmode="numeric" class="input" id="set-height" value="${prof.height}" /></div>
         </div>
         <div class="grid-3">
@@ -3110,7 +3185,7 @@
           <select class="select" id="set-pal">${t.palOptions.map(o => `<option value="${o.v}" ${Number(prof.pal)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select>
           <div class="small muted" style="margin-top:4px;">${esc(t.activityHint)}</div>
         </div>
-        <div class="form-row"><label>${esc(t.deficitLabel)}</label><select class="select" id="set-def">${t.deficitOptions.map(o => `<option value="${o.v}" ${(prof.deficitPct!=null?Number(prof.deficitPct):20)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select></div>
+        <div class="form-row"><label>${esc(t.deficitLabel)}</label><select class="select" id="set-def" ${prof.age < ADULT_AGE ? 'disabled' : ''}>${t.deficitOptions.map(o => `<option value="${o.v}" ${(prof.age < ADULT_AGE ? 0 : (prof.deficitPct!=null?Number(prof.deficitPct):20))===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select><div class="small ${prof.age < ADULT_AGE ? '' : 'hidden'}" id="set-minor-hint" style="margin-top:4px;color:var(--carb);">${esc(t.minorLockHint)}</div></div>
 
         <div class="form-row">
           <div class="row-between" style="margin-bottom:4px;">
@@ -3204,23 +3279,35 @@
     prRange.oninput = e => syncPrate(e.target.value);
     el.querySelectorAll('[data-pr]').forEach(b => { b.onclick = () => syncPrate(b.getAttribute('data-pr')); });
 
+    const setAgeEl = document.getElementById('set-age');
+    const setDefEl = document.getElementById('set-def');
+    const setMinorHint = document.getElementById('set-minor-hint');
+    if (setAgeEl && setDefEl) {
+      setAgeEl.oninput = () => {
+        const a = parseNum(setAgeEl.value);
+        const minor = Number.isFinite(a) && a > 0 && a < ADULT_AGE;
+        if (minor) setDefEl.value = '0';
+        setDefEl.disabled = minor;
+        if (setMinorHint) setMinorHint.classList.toggle('hidden', !minor);
+      };
+    }
+
     document.getElementById('set-save-btn').onclick = () => {
       const actSex = el.querySelector('[data-setsex].active'); if (actSex) prof.sex = actSex.getAttribute('data-setsex');
       const rawEnteredAge = parseNum(document.getElementById('set-age').value);
-      const enteredAge = (isNaN(rawEnteredAge) || !rawEnteredAge) ? 28 : rawEnteredAge;
-      const under18 = enteredAge < 18;
-      prof.age = Math.min(120, Math.max(18, enteredAge));
-      prof.height = Math.max(120, parseNum(document.getElementById('set-height').value) || 175);
-      prof.startWeight = round2(Math.max(25, parseNum(document.getElementById('set-sw').value) || 80));
-      const newCw = round2(Math.max(25, parseNum(document.getElementById('set-cw').value) || 80));
+      const enteredAge = (isNaN(rawEnteredAge) || !rawEnteredAge) ? 28 : Math.round(rawEnteredAge);
+      const under18 = enteredAge < ADULT_AGE;
+      prof.age = Math.round(clamp(enteredAge, MIN_AGE, 120));
+      prof.height = Math.round(clamp(parseNum(document.getElementById('set-height').value) || 175, 120, 240));
+      prof.startWeight = round2(clamp(parseNum(document.getElementById('set-sw').value) || 80, 25, 350));
+      const newCw = round2(clamp(parseNum(document.getElementById('set-cw').value) || 80, 25, 350));
       const prevDisplayCw = round2(getLatestWeight() || prof.currentWeight);
       prof.currentWeight = newCw;
       if (newCw !== prevDisplayCw) state.weights[todayISO()] = newCw;
-      prof.targetWeight = round2(Math.max(25, parseNum(document.getElementById('set-tw').value) || 70));
-      prof.pal = parseNum(document.getElementById('set-pal').value) || 1.55;
+      prof.targetWeight = round2(clamp(parseNum(document.getElementById('set-tw').value) || 70, 25, 350));
+      prof.pal = clamp(parseNum(document.getElementById('set-pal').value) || 1.55, 1.1, 2.5);
       const defVal = parseNum(document.getElementById('set-def').value);
-      prof.deficitPct = isNaN(defVal) ? 20 : defVal;
-      if (under18) prof.deficitPct = 0;
+      prof.deficitPct = under18 ? 0 : (isNaN(defVal) ? 20 : clamp(defVal, 0, 35));
       prof.proteinPerKg = parseNum(prRange.value) || 1.8;
       prof.useTargetForProtein = document.getElementById('set-ptarget').checked;
       const todayKey = todayISO();
@@ -3235,8 +3322,10 @@
     document.getElementById('btn-import').onclick = () => { const inp = document.getElementById('backup-file-input'); inp.value = ''; inp.click(); };
     document.getElementById('btn-reset').onclick = () => {
       confirmModal(t.resetConfirm, async () => {
+        nativeBackupGen++;
         clearTimeout(docBackupTimer); docBackupTimer = null; nativeWritePending = false;
-        try { localStorage.removeItem(LS_KEY); } catch {}
+        try { await inFlightNativeWrite; } catch {}
+        try { localStorage.removeItem(LS_KEY); } catch (err) { console.warn('localStorage remove failed:', err); }
         await idbClear('appState'); await idbClear('photos');
         await deleteNativeBackups();
         state = defaultState(); photos = {}; applyTheme(); renderAll(); showOnboarding();
@@ -3265,7 +3354,11 @@
         return;
       } catch (err) {
         const msg = String((err && err.message) || err || '').toLowerCase();
-        if (msg.includes('cancel')) return;
+        if (!msg.includes('cancel')) {
+          console.warn('Native export failed:', err);
+          showToast(T().exportErr);
+        }
+        return;
       }
     }
     const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -3327,14 +3420,15 @@
   function showOnboarding() {
     const overlay = document.getElementById('onboarding-overlay'), sheet = document.getElementById('onboarding-sheet');
     overlay.classList.remove('hidden');
-    let step = 1; const draft = { ...state.profile }; let pTargetTouched = false; let obUnder18 = false;
+    let step = 1; const draft = { ...state.profile }; let pTargetTouched = false; let obUnder18 = draft.age < ADULT_AGE;
 
     const readStep1Age = () => {
       const raw = parseNum(document.getElementById('ob-age').value);
-      const ageVal = (isNaN(raw) || !raw) ? 28 : raw;
-      draft.height = Math.max(120, Number(document.getElementById('ob-height').value) || 175);
-      if (ageVal < 18) { obUnder18 = true; draft.age = 18; draft.deficitPct = 0; }
-      else { obUnder18 = false; draft.age = Math.min(120, Math.max(18, ageVal)); }
+      const ageVal = (isNaN(raw) || !raw) ? 28 : Math.round(raw);
+      draft.height = Math.round(clamp(Number(document.getElementById('ob-height').value) || 175, 120, 240));
+      draft.age = Math.round(clamp(ageVal, MIN_AGE, 120));
+      obUnder18 = draft.age < ADULT_AGE;
+      if (obUnder18) draft.deficitPct = 0;
     };
 
     const renderStep = () => {
@@ -3344,7 +3438,7 @@
         content = `
           <div class="form-row"><label>${esc(t.langLabel)}</label><div class="grid-2"><button class="chip ${state.lang==='ru'?'active':''}" id="ob-ru" style="justify-content:center;">Русский</button><button class="chip ${state.lang==='en'?'active':''}" id="ob-en" style="justify-content:center;">English</button></div></div>
           <div class="form-row"><label>${esc(t.sex)}</label><div class="grid-2"><button class="chip ${draft.sex==='M'?'active':''}" id="ob-sex-m" style="justify-content:center;">${esc(t.male)}</button><button class="chip ${draft.sex==='F'?'active':''}" id="ob-sex-f" style="justify-content:center;">${esc(t.female)}</button></div></div>
-          <div class="grid-2"><div class="form-row"><label>${esc(t.age)}</label><input type="number" inputmode="numeric" min="18" max="120" class="input" id="ob-age" value="${draft.age}" /></div><div class="form-row"><label>${esc(t.height)}</label><input type="number" class="input" id="ob-height" value="${draft.height}" /></div></div>`;
+          <div class="grid-2"><div class="form-row"><label>${esc(t.age)}</label><input type="number" inputmode="numeric" min="${MIN_AGE}" max="120" class="input" id="ob-age" value="${draft.age}" /></div><div class="form-row"><label>${esc(t.height)}</label><input type="number" class="input" id="ob-height" value="${draft.height}" /></div></div>`;
       } else if (step === 2) {
         content = `
           <div class="grid-2"><div class="form-row"><label>${esc(t.curWeightLabel)}</label><input type="number" step="0.1" class="input" id="ob-cw" value="${draft.currentWeight}" /></div><div class="form-row"><label>${esc(t.targetWeightLabel)}</label><input type="number" step="0.1" class="input" id="ob-tw" value="${draft.targetWeight}" /></div></div>
@@ -3352,7 +3446,7 @@
       } else if (step === 3) {
         const defSelected = obUnder18 ? 0 : (draft.deficitPct != null ? Number(draft.deficitPct) : 20);
         content = `
-          <div class="form-row"><label>${esc(t.deficitLabel)}</label><select class="select" id="ob-def" ${obUnder18 ? 'disabled' : ''}>${t.deficitOptions.map(o => `<option value="${o.v}" ${defSelected===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select></div>
+          <div class="form-row"><label>${esc(t.deficitLabel)}</label><select class="select" id="ob-def" ${obUnder18 ? 'disabled' : ''}>${t.deficitOptions.map(o => `<option value="${o.v}" ${defSelected===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select>${obUnder18 ? `<div class="small" style="margin-top:4px;color:var(--carb);">${esc(t.minorLockHint)}</div>` : ''}</div>
           <div class="form-row">
             <div class="row-between" style="margin-bottom:4px;">
               <span class="small muted semibold">${esc(t.proteinRateLabel)}</span>
@@ -3544,7 +3638,6 @@
     }
   });
   window.addEventListener('resize', () => { if (state.activeTab === 'progress') { drawWeightChart(); drawNutritionChart(); } });
-  window.__CheckSaveDebug = { Core, calcTargets, getDayStatus, deleteFoodWithUndo, openInfoModal };
 
   (async function boot() {
     let introDone;

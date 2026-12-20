@@ -14,12 +14,16 @@
   const ALLOWED_TABS = Object.freeze(['today', 'calendar', 'progress']);
   const ALLOWED_LANGS = Object.freeze(['ru', 'en']);
   const ALLOWED_THEMES = Object.freeze(['light', 'dark']);
+  const MIN_AGE = 16;
+  const ADULT_AGE = 18;
   const MAX_BACKUP_BYTES = 15 * 1024 * 1024;
+  const MAX_PHOTO_DATA_URL_BYTES = 4 * 1024 * 1024; // 3 * 4 MB = 12 MB < MAX_BACKUP_BYTES (15 MB)
   const MAX_FOOD_GRAMS = 20000;
   const MAX_CUSTOM_FOODS = 1000;
+  const MAX_DAYS = 5000;
   const MAX_ITEMS_PER_DAY = 200;
-  const MAX_MACRO_PER_100G = 1000;
-  const MAX_KCAL_PER_100G = 1000;
+  const MAX_MACRO_PER_100G = 100;
+  const MAX_KCAL_PER_100G = 900;
   const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
   const SAFE_IMG_DATA_URL_RE = /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\r\n]+$/i;
   const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,10 +52,7 @@
     const v = parseNum(n);
     return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
   };
-  const fmtW = n => {
-    const v = round2(n);
-    return Number.isInteger(v) ? String(v) : String(v);
-  };
+  const fmtW = n => String(round2(n));
   const fmtInt = n => Math.round(Number.isFinite(Number(n)) ? Number(n) : 0)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -63,13 +64,28 @@
     "'": '&#39;'
   }[m]));
   const isSafeKey = k => typeof k === 'string' && !FORBIDDEN_KEYS.has(k);
-  const isValidDateISO = s => typeof s === 'string' && ISO_DATE_RE.test(s);
+  const dateISOToUTC = s => {
+    const [y, m, d] = s.split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  const isValidDateISO = s => {
+    if (typeof s !== 'string' || !ISO_DATE_RE.test(s)) return false;
+    const [y, m, d] = s.split('-').map(Number);
+    if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
+  const isValidTime = s => {
+    if (typeof s !== 'string' || !TIME_RE.test(s)) return false;
+    const [hh, mm] = s.split(':').map(Number);
+    return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
+  };
   const isValidWeight = v => typeof v === 'number' && Number.isFinite(v) && v >= 25 && v <= 350;
 
   function safeImageUrl(url) {
     if (typeof url !== 'string') return '';
     const trimmed = url.trim();
-    if (!trimmed || trimmed.length > 6 * 1024 * 1024) return '';
+    if (!trimmed || trimmed.length > MAX_PHOTO_DATA_URL_BYTES) return '';
     return SAFE_IMG_DATA_URL_RE.test(trimmed) ? trimmed : '';
   }
 
@@ -101,7 +117,7 @@
     const f100 = clamp(finiteOr(it.f100, 0), 0, MAX_MACRO_PER_100G);
     const c100 = clamp(finiteOr(it.c100, 0), 0, MAX_MACRO_PER_100G);
     const rawUid = cleanText(it.uid, 64, '');
-    const time = (typeof it.time === 'string' && TIME_RE.test(it.time)) ? it.time : '12:00';
+    const time = isValidTime(it.time) ? it.time : '12:00';
     return {
       uid: rawUid || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)),
       foodId: cleanText(it.foodId, 80, 'custom'),
@@ -123,7 +139,9 @@
   function sanitizeDays(rawD) {
     const out = {};
     if (!rawD || typeof rawD !== 'object' || Array.isArray(rawD)) return out;
+    let dayCount = 0;
     for (const [k, d] of Object.entries(rawD)) {
+      if (dayCount >= MAX_DAYS) break;
       if (!isSafeKey(k) || !isValidDateISO(k) || !d || typeof d !== 'object' || Array.isArray(d)) continue;
       const items = [];
       if (Array.isArray(d.items)) {
@@ -133,7 +151,7 @@
         }
       }
       const mt = (d.mealTimes && typeof d.mealTimes === 'object' && !Array.isArray(d.mealTimes)) ? d.mealTimes : {};
-      const pickTime = (val, def) => (typeof val === 'string' && TIME_RE.test(val)) ? val : def;
+      const pickTime = (val, def) => isValidTime(val) ? val : def;
       const dayObj = {
         mealTimes: {
           breakfast: pickTime(mt.breakfast, '08:30'),
@@ -151,6 +169,7 @@
         }
       }
       out[k] = dayObj;
+      dayCount++;
     }
     return out;
   }
@@ -276,14 +295,15 @@
   function sanitizeProfile(rawP, baseProfile) {
     const p = (rawP && typeof rawP === 'object' && !Array.isArray(rawP)) ? rawP : {};
     const sex = p.sex === 'F' ? 'F' : (p.sex === 'M' ? 'M' : baseProfile.sex);
-    const age = Math.round(clamp(finiteOr(p.age, baseProfile.age), 18, 120));
+    const age = Math.round(clamp(finiteOr(p.age, baseProfile.age), MIN_AGE, 120));
+    const isMinor = age < ADULT_AGE;
     const height = Math.round(clamp(finiteOr(p.height, baseProfile.height), 120, 240));
     const startWeight = round2(clamp(finiteOr(p.startWeight, baseProfile.startWeight), 25, 350));
     const currentWeight = round2(clamp(finiteOr(p.currentWeight, baseProfile.currentWeight), 25, 350));
     const targetWeight = round2(clamp(finiteOr(p.targetWeight, baseProfile.targetWeight), 25, 350));
     const pal = clamp(finiteOr(p.pal, baseProfile.pal), 1.1, 2.5);
     const rawDef = parseNum(p.deficitPct);
-    const deficitPct = Number.isFinite(rawDef) ? clamp(rawDef, 0, 35) : baseProfile.deficitPct;
+    const deficitPct = isMinor ? 0 : (Number.isFinite(rawDef) ? clamp(rawDef, 0, 35) : baseProfile.deficitPct);
     const proteinPerKg = round1(clamp(finiteOr(p.proteinPerKg, baseProfile.proteinPerKg), 1.6, 2.2));
     return {
       sex,
@@ -337,8 +357,8 @@
     const rawH = parseNum(p.height);
     const h = clamp(Number.isFinite(rawH) && rawH > 0 ? rawH : 170, 120, 240);
     const rawAge = parseNum(p.age);
-    const isMinor = Number.isFinite(rawAge) && rawAge > 0 && rawAge < 18;
-    const age = clamp(Number.isFinite(rawAge) && rawAge > 0 ? rawAge : 28, 18, 120);
+    const isMinor = Number.isFinite(rawAge) && rawAge > 0 && rawAge < ADULT_AGE;
+    const age = Math.round(clamp(Number.isFinite(rawAge) && rawAge > 0 ? rawAge : 28, MIN_AGE, 120));
     const rawTw = parseNum(p.targetWeight);
     const tw = clamp(Number.isFinite(rawTw) && rawTw > 0 ? rawTw : w, 30, 350);
     const sex = p.sex === 'F' ? 'F' : 'M';
@@ -439,7 +459,7 @@
     const entries = Object.entries(weights)
       .filter(([date, v]) => isValidDateISO(date) && isValidWeight(v))
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([date, w]) => ({ date, w, ts: new Date(date + 'T12:00:00').getTime() }));
+      .map(([date, w]) => ({ date, w, ts: dateISOToUTC(date) }));
     if (!entries.length) return [];
     entries.forEach((pt, idx) => {
       const cutoff = pt.ts - 6 * 86400000;
@@ -508,12 +528,19 @@
     return out;
   }
 
-  function matchesFoodQuery(item, rawQuery) {
+  function compileFoodQuery(rawQuery) {
     const q = normalizeSearch(rawQuery);
-    if (!q) return true;
-    const hay = normalizeSearch(`${item && item.ru || ''} ${item && item.en || ''}`);
-    const tokens = q.split(' ').filter(Boolean);
-    return tokens.every(tok => expandQueryToken(tok).some(alt => hay.includes(alt)));
+    if (!q) return null;
+    const tokenGroups = q.split(' ').filter(Boolean).map(expandQueryToken);
+    return item => {
+      const hay = normalizeSearch(`${item && item.ru || ''} ${item && item.en || ''}`);
+      return tokenGroups.every(alts => alts.some(alt => hay.includes(alt)));
+    };
+  }
+
+  function matchesFoodQuery(item, rawQuery) {
+    const fn = compileFoodQuery(rawQuery);
+    return fn ? fn(item) : true;
   }
 
   function scoreFoodMatch(item, rawQuery, lang = 'ru', isFav = false, recentIdx = -1) {
@@ -536,7 +563,7 @@
   function formatCountNum(n) {
     const rounded = Math.round(Number(n) * 100) / 100;
     if (!Number.isFinite(rounded)) return '0';
-    return Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/\.0+$/, '');
+    return String(rounded);
   }
 
   function formatUnitLabel(count, unit, lang = 'ru') {
@@ -606,10 +633,10 @@
       finalGrams: finalG,
       total: { kcal: Math.round(totalKcal), p: round1(totalP), f: round1(totalF), c: round1(totalC) },
       per100: {
-        kcal: Math.round(Math.min(1000, totalKcal * mult)),
-        p: round1(Math.min(1000, totalP * mult)),
-        f: round1(Math.min(1000, totalF * mult)),
-        c: round1(Math.min(1000, totalC * mult))
+        kcal: Math.round(clamp(totalKcal * mult, 0, MAX_KCAL_PER_100G)),
+        p: round1(clamp(totalP * mult, 0, MAX_MACRO_PER_100G)),
+        f: round1(clamp(totalF * mult, 0, MAX_MACRO_PER_100G)),
+        c: round1(clamp(totalC * mult, 0, MAX_MACRO_PER_100G))
       }
     };
   }
@@ -618,6 +645,7 @@
     computeWeightPace,
     computeRecipeMacros,
     normalizeSearch,
+    compileFoodQuery,
     matchesFoodQuery,
     scoreFoodMatch,
     formatCountNum,
@@ -626,10 +654,17 @@
     ALLOWED_MEALS,
     ALLOWED_PHOTO_SLOTS,
     ALLOWED_CHART_SCALES,
+    MIN_AGE,
+    ADULT_AGE,
     MAX_BACKUP_BYTES,
+    MAX_PHOTO_DATA_URL_BYTES,
     MAX_FOOD_GRAMS,
+    MAX_MACRO_PER_100G,
+    MAX_KCAL_PER_100G,
+    MAX_DAYS,
     pad2,
     todayISO,
+    dateISOToUTC,
     parseNum,
     finiteOr,
     clamp,
@@ -640,6 +675,7 @@
     esc,
     isSafeKey,
     isValidDateISO,
+    isValidTime,
     isValidWeight,
     safeImageUrl,
     cleanText,

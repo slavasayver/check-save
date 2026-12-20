@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.1.2 (2026-12-20)
+### Security & Critical Bug Fixes
+- **Fixed 16–17 age protection bypass:** `Core.sanitizeProfile()`, onboarding (`showOnboarding()`), and Settings no longer overwrite ages `16–17` to `18`. Ages `16–17` now persist properly and remain permanently locked to Maintenance (`0%`, TDEE) with disabled deficit selector; calorie deficits (`-15% / -20% / -25%`) require `18+`.
+- **Fixed invalid date & time validation:** `isValidDateISO()` now validates real calendar dates via `Date.UTC` (rejecting `"2026-99-99"`, `"2026-02-29"` on non-leap years, etc.) and `isValidTime()` validates `00:00–23:59`. Weight trend calculations now use UTC timestamps to avoid DST shifts.
+- **Fixed physical macro & kcal caps:** lowered `MAX_MACRO_PER_100G` from `1000` to `100` and `MAX_KCAL_PER_100G` from `1000` to `900` across sanitizers, recipe builder, and custom food creator; capped `safeImageUrl` photo limit to `4 MB` so 3 photos never exceed `MAX_BACKUP_BYTES` (`15 MB`); capped `sanitizeDays()` to `5000` entries.
+- **Removed unencrypted auto-backup writes to public `DOCUMENTS`:** native auto-recovery now writes strictly inside app-private `DATA` storage (legacy `DOCUMENTS` reads remain compatible for migration/cleanup).
+- **Fixed reset race condition & native export false toast:** `nativeBackupGen++` now runs synchronously before `await idbClear()` and awaits in-flight native writes; failed Capacitor exports now show `exportErr` instead of falling through to a broken web blob download with a fake success toast.
+- **Guarded IndexedDB cold-start timeout:** `saveState()` no longer risks overwriting IndexedDB with partial/empty data after a transient 2.5s `openDB()` timeout.
+- **Hardened CI & Android config:** restricted release APK signing and SLSA attestation in `build-apk.yml` strictly to `v*` release tags; added `android:dataExtractionRules` (`data_extraction_rules.xml`), explicit `targetSdkVersion`, `shrinkResources true`, and closed `FileInputStream` in `build.gradle`; removed `window.__CheckSaveDebug` from production.
+- **Cleaned up `tests/check-static.js` & `package.json`:** removed old alias strings from public static checks, added checks for `CACHE_NAME`, `MAX_MACRO_PER_100G`, `dataExtractionRules`, debug leaks, and tag-only signing; moved `@capacitor/cli` to `devDependencies`.
+
+### UX & Performance
+- **Added Edit & Delete (with Undo) for custom foods & recipes** right inside the Food Picker.
+- **Fixed `drawWeightChart()` X-axis** to scale proportionally by real time (`pt.ts`) instead of array index.
+- **Precomputed smart search (`compileFoodQuery()`)** once per keystroke instead of per item; bumped Service Worker to `check-save-v1.1.2` with Network-First navigation + offline fallback; split `manifest.webmanifest` `"any"` and `"maskable"` icon entries.
+
 ## v1.1.1 (2026-12-19)
 ### Bug Fixes (Real Phone Dogfooding)
 - **Undo toast mobile overflow:** constrained `#toast` to `max-width: calc(100vw - 24px)`, added single-line ellipsis truncation on `.toast-msg`, `flex-shrink: 0` on the Undo button, and shortened long food names in delete toasts so the Undo button never leaves the screen.
