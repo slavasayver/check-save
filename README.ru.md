@@ -1,5 +1,8 @@
 <div align="center">
-  <img src="assets/banner_github_1200x480.png" alt="Check Save Banner" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner_github_ru_dark_1200x480.png" />
+    <img src="assets/banner_github_ru_light_1200x480.png" alt="Чек Сейв — Оффлайн-трекер калорий, белка и веса" width="100%" />
+  </picture>
   <h1>Check Save (Чек Сейв)</h1>
   <p><b>100% автономный, бесплатный Open-Source трекер калорий, белка и веса</b></p>
   <p>
@@ -92,4 +95,4 @@ npm run check
 - **Сторонние компоненты:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
 ---
-*Автор: **slavasayver** · Сайт-досье: [slavasayver.github.io](https://slavasayver.github.io/) · Игра: [Itch.io](https://slavasayver.itch.io/check-save) · [YouTube](https://www.youtube.com/@slavasayver) · [Telegram](https://t.me/slavasayver).*
+*Автор: **Кузьмин Вячеслав Сергеевич (slavasayver)** · Сайт-досье: [slavasayver.github.io](https://slavasayver.github.io/) · Игра: [Itch.io](https://slavasayver.itch.io/check-save) · [YouTube](https://www.youtube.com/@slavasayver) · [Telegram](https://t.me/slavasayver).*

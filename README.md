@@ -1,5 +1,8 @@
 <div align="center">
-  <img src="assets/banner_github_1200x480.png" alt="Check Save Banner" width="100%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner_github_dark_1200x480.png" />
+    <img src="assets/banner_github_light_1200x480.png" alt="Check Save — Offline Calorie, Protein & Weight Tracker" width="100%" />
+  </picture>
   <h1>Check Save (Чек Сейв)</h1>
   <p><b>100% Offline, Free & Open-Source Calorie, Protein & Weight Tracker</b></p>
   <p>

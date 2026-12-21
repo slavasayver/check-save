@@ -94,14 +94,14 @@
 ## v1.1.0 (2026-12-19)
 ### Major UX & Offline PWA Upgrade
 - **Installable Offline PWA (`www/manifest.webmanifest`, `www/sw.js`, `www/icons/*`):** iOS Safari & desktop/Android browsers now cache the full app shell and fonts for true airplane-mode offline usage (Service Worker skipped inside native Capacitor APK).
-- **Multi-Ingredient Recipe Builder (`+ Custom → Recipe`):** combine 2+ foods from the 606-item database with live ingredient search, editable final cooked weight, servings count, and auto-calculated total & per-100g macros. Saved cleanly as a reusable dish (`mode: 'dish'`).
+- **Multi-Ingredient Recipe Builder (`+ Custom → Recipe`):** combine 2+ foods from the 1 210-item database with live ingredient search, editable final cooked weight, servings count, and auto-calculated total & per-100g macros. Saved cleanly as a reusable dish (`mode: 'dish'`).
 - **Historical Daily Target Snapshots:** days now record the `targetKcal` and `proteinG` active when logged, so changing your goal later never retroactively recolors past green calendar days (editing Settings updates today's snapshot only).
 - **Weight Pace & ETA Projection:** Progress screen now shows 7-day-trend pace (`kg/wk`) and estimated weeks to goal (`ETA`) when at least 3 days of trend data exist.
 - **Move Entry Between Meals & 1-Tap Backup:** edit modal now includes a meal slot selector (`Breakfast / Lunch / Snacks / Dinner`), and the 14-day backup reminder banner now includes a direct `Export JSON` button.
 
 ## v1.0.5 (2026-12-19)
 ### Food Picking & Everyday UX
-- Added **`www/portions.js`** with realistic household units for **342 / 489 exact foods** (eggs S/M/L, egg whites/yolks, cottage cheese packs, milk/kefir cups, sour cream/oils/sauces tbsp/tsp, bread/cheese/meat slices, protein scoops & bars, fruit/veg pieces, nuts handfuls, canned fish, cooked garnishes, drinks).
+- Added **`www/portions.js`** with realistic household units for **515 exact foods** (eggs S/M/L, egg whites/yolks, cottage cheese packs, milk/kefir cups, sour cream/oils/sauces tbsp/tsp, bread/cheese/meat slices, protein scoops & bars, fruit/veg pieces, nuts handfuls, canned fish, cooked garnishes, drinks).
 - Upgraded food detail modal with **unit / piece mode switcher** (e.g. `1 шт (С1) · 55 г` / `1 шт (С0) · 65 г` / `Граммы`), tactile `− [ N ] +` stepper, quick-count chips (`1, 2, 3, 4, 5` or `½, 1, 1.5, 2`), live formula (`3 × 55 г = 165 г`), and approximate unit hint when typing grams directly.
 - Upgraded search list cards to display unit weight & calories right inline (`1 шт ≈ 55 г · 86 ккал` + `100г: 157`).
 - Replaced naive substring search with token-based search normalizing `ё → е` and ranking exact/prefix/favorites/recent matches first.
