@@ -90,21 +90,25 @@
       const all = getAllFoods(), q = query.trim();
       const matchQuery = q ? compileFoodQuery(q) : null;
       const favSet = new Set(A.state.favorites);
+      const recentRank = new Map();
+      for (let i = 0; i < A.state.recent.length; i++) recentRank.set(A.state.recent[i], i);
       const customIdSet = new Set((A.state.customFoods || []).map(cf => cf.id));
       let list = all.filter(item => {
         if (mode === 'exact' && item.mode !== 'exact') return false;
         if (mode === 'dish' && item.mode !== 'dish') return false;
         if (mode === 'fav' && !favSet.has(item.id)) return false;
-        if (mode === 'recent' && !A.state.recent.includes(item.id)) return false;
+        if (mode === 'recent' && !recentRank.has(item.id)) return false;
         if (cat !== 'all' && item.cat !== cat) return false;
         if (matchQuery && !matchQuery(item)) return false;
         return true;
       });
       if (mode === 'recent' && !q) {
-        list.sort((a, b) => A.state.recent.indexOf(a.id) - A.state.recent.indexOf(b.id));
+        list.sort((a, b) => (recentRank.get(a.id) ?? 999) - (recentRank.get(b.id) ?? 999));
       } else if (q) {
-        list.sort((a, b) => scoreFoodMatch(b, q, A.state.lang, favSet.has(b.id), A.state.recent.indexOf(b.id))
-          - scoreFoodMatch(a, q, A.state.lang, favSet.has(a.id), A.state.recent.indexOf(a.id)));
+        list = list
+          .map(item => ({ item, s: scoreFoodMatch(item, q, A.state.lang, favSet.has(item.id), recentRank.has(item.id) ? recentRank.get(item.id) : -1) }))
+          .sort((a, b) => b.s - a.s)
+          .map(x => x.item);
       }
 
       document.getElementById('pk-count').textContent = `${t.foundCount}: ${list.length}`;
@@ -233,7 +237,12 @@
       );
     };
     const searchEl = document.getElementById('pk-search');
-    searchEl.oninput = () => { query = searchEl.value; showLimit = 70; renderPickerList(false); };
+    let searchTimer = null;
+    searchEl.oninput = () => {
+      query = searchEl.value; showLimit = 70;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { if (document.getElementById('pk-list')) renderPickerList(false); }, 60);
+    };
     document.getElementById('pk-modes').querySelectorAll('[data-mode]').forEach(btn => {
       btn.onclick = () => {
         mode = btn.getAttribute('data-mode'); cat = 'all'; showLimit = 70;
@@ -545,7 +554,9 @@
     };
     const delBtn = document.getElementById('fd-del');
     if (delBtn && existingEntry) delBtn.onclick = () => { A.closeModal(); deleteFoodWithUndo(dateStr, existingEntry.uid, onDone); };
+    let fdSaving = false;
     document.getElementById('fd-save').onclick = () => {
+      if (fdSaving) return;
       const rawG = parseNum(gramsEl.value);
       if (!Number.isFinite(rawG) || rawG <= 0 || rawG > MAX_FOOD_GRAMS) { A.showToast(t.gramsErr); gramsEl.focus(); return; }
       const g = Math.max(1, Math.round(rawG)), tm = isValidTime(timeEl.value) ? timeEl.value : nowTimeStr(), day = ensureDay(dateStr);
@@ -558,12 +569,13 @@
         existingEntry.portionLabel = selPortionLabel;
         existingEntry.portionRu = selPortionRu; existingEntry.portionEn = selPortionEn;
       } else {
-        if (day.items.length >= (A.Core.MAX_ITEMS_PER_DAY || 200)) { A.showToast(t.gramsErr); return; }
+        if (day.items.length >= (A.Core.MAX_ITEMS_PER_DAY || 200)) { A.showToast(t.dayMaxItemsErr || t.gramsErr); return; }
         stampDayTargets(day);
         day.mealTimes[mealKey] = tm;
         day.items.push({ uid: uid(), foodId: food.id, meal: mealKey, grams: g, time: tm, portionLabel: selPortionLabel, portionRu: selPortionRu, portionEn: selPortionEn, ru: food.ru, en: food.en, kcal100: food.kcal, p100: food.p, f100: food.f, c100: food.c });
         pushRecent(food.id);
       }
+      fdSaving = true;
       A.saveState(); A.closeModal(); if (onDone) onDone();
     };
     updatePrev();
@@ -734,8 +746,10 @@
           const matchFn = compileFoodQuery(q);
           const hits = allFoodsCache
             .filter(f => !matchFn || matchFn(f))
-            .sort((a, b) => scoreFoodMatch(b, q, A.state.lang, false, -1) - scoreFoodMatch(a, q, A.state.lang, false, -1))
-            .slice(0, 8);
+            .map(f => ({ f, s: scoreFoodMatch(f, q, A.state.lang, false, -1) }))
+            .sort((a, b) => b.s - a.s)
+            .slice(0, 12)
+            .map(x => x.f);
           resBox.innerHTML = hits.map(f => {
             const defU = (f.mode === 'exact' && Array.isArray(f.units) && f.units.length) ? f.units[0] : null;
             const defG = defU ? Math.max(1, Math.round(defU.g)) : 100;
@@ -762,12 +776,28 @@
         document.querySelectorAll('[data-rcp-del]').forEach(btn => {
           btn.onclick = () => { saveDraft(); draft.rcpItems.splice(Number(btn.getAttribute('data-rcp-del')), 1); renderCustom(); };
         });
+        const refreshRcpSummaryLive = () => {
+          const sumEl = document.getElementById('rcp-summary');
+          if (!sumEl) return;
+          const ckInput = document.getElementById('rcp-cooked');
+          const svInput = document.getElementById('rcp-servings');
+          const rm = computeRecipeMacros(draft.rcpItems, ckInput ? ckInput.value : draft.rcpCookedG);
+          const srv = Math.max(1, Math.round(clamp(finiteOr(svInput ? svInput.value : draft.rcpServings, 1), 1, 20)));
+          const oneSrvG = rm.finalGrams > 0 ? Math.max(1, Math.round(rm.finalGrams / srv)) : 0;
+          sumEl.innerHTML = `
+            <div class="row-between"><span>${esc(t.rcpTotalLabel)} (${rm.finalGrams} ${t.g}):</span><b>${rm.total.kcal} ${t.kcal} · ${t.pShort} ${rm.total.p}${t.g}</b></div>
+            <div class="row-between muted u-s31"><span>100 ${t.g}:</span><span>${rm.per100.kcal} ${t.kcal} · ${t.pShort}:${rm.per100.p} ${t.fShort}:${rm.per100.f} ${t.cShort}:${rm.per100.c}</span></div>
+            ${oneSrvG > 0 ? `<div class="muted u-s31">1 ${isRu ? 'порция' : 'serving'} ≈ ${oneSrvG} ${t.g} (${Math.round(rm.total.kcal / srv)} ${t.kcal})</div>` : ''}`;
+        };
         document.querySelectorAll('[data-rcp-g]').forEach(inp => {
           inp.oninput = () => {
             const idx = Number(inp.getAttribute('data-rcp-g'));
             const parsed = parseNum(inp.value);
-            if (draft.rcpItems[idx] && Number.isFinite(parsed) && parsed > 0) {
-              draft.rcpItems[idx].grams = Math.min(5000, Math.max(1, Math.round(parsed)));
+            if (draft.rcpItems[idx]) {
+              if (Number.isFinite(parsed) && parsed > 0) {
+                draft.rcpItems[idx].grams = Math.min(5000, Math.max(1, Math.round(parsed)));
+              }
+              refreshRcpSummaryLive();
             }
           };
           inp.onchange = () => { saveDraft(); renderCustom(); };
@@ -777,7 +807,9 @@
         if (svEl) svEl.onchange = () => { saveDraft(); renderCustom(); };
       }
 
+      let cfSaving = false;
       document.getElementById('cf-save').onclick = () => {
+        if (cfSaving) return;
         saveDraft();
         const ru = draft.ru.trim(), en = draft.en.trim();
         let entry = null;
@@ -860,6 +892,7 @@
           if (A.state.customFoods.length >= (A.Core.MAX_CUSTOM_FOODS || 1000)) { A.showToast(isRu ? 'Достигнут лимит своих продуктов (1000)' : 'Custom foods limit reached (1000)'); return; }
           A.state.customFoods.unshift(entry);
         }
+        cfSaving = true;
         A.saveState(); A.closeModal(); if (onCreated) onCreated(entry);
       };
     };

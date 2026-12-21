@@ -72,14 +72,20 @@
     container.querySelectorAll('[data-meal-time]').forEach(inp => { inp.onchange = () => { if (isValidTime(inp.value)) { A.ensureDay(dateStr).mealTimes[inp.getAttribute('data-meal-time')] = inp.value; A.saveState(); } }; });
     container.querySelectorAll('[data-add-meal]').forEach(btn => { btn.onclick = () => A.openFoodPicker(dateStr, btn.getAttribute('data-add-meal'), onChanged); });
     container.querySelectorAll('[data-copy-prev]').forEach(btn => {
+      let copying = false;
       btn.onclick = () => {
+        if (copying) return;
         const mk = btn.getAttribute('data-copy-prev');
         const yItems = A.getDayData(prevDayISO(dateStr)).items.filter(x => x.meal === mk);
         if (!yItems.length) return;
         const day = A.ensureDay(dateStr);
+        const maxDay = (A.Core && A.Core.MAX_ITEMS_PER_DAY) || 200;
+        const room = Math.max(0, maxDay - day.items.length);
+        if (room <= 0) { A.showToast(T().dayMaxItemsErr || T().gramsErr); return; }
+        copying = true;
         A.stampDayTargets(day);
         const addedUids = [];
-        yItems.forEach(it => {
+        yItems.slice(0, room).forEach(it => {
           const nu = uid();
           addedUids.push(nu);
           day.items.push({ ...it, uid: nu });
@@ -257,7 +263,7 @@
   }
 
   function calcStreak(targets) {
-    let streak = 0; const d = new Date();
+    let streak = 0; const d = new Date(); d.setHours(12, 0, 0, 0);
     for (let i = 0; i < 365; i++) {
       const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
       if (A.getDayStatus(iso, targets).status !== 'empty') streak++; else if (i > 0) break;
@@ -294,6 +300,9 @@
       const val = round2(parseNum(document.getElementById('dc-w-inp').value));
       if (isNaN(val) || val < 25 || val > 350) { A.showToast(t.weightRangeErr); return; }
       A.state.weights[dateStr] = val; const latest = getLatestWeight(); if (latest) A.state.profile.currentWeight = latest;
+      if (dateStr === todayISO() && A.state.days[dateStr] && Array.isArray(A.state.days[dateStr].items) && A.state.days[dateStr].items.length > 0) {
+        A.stampDayTargets(A.state.days[dateStr], true);
+      }
       A.saveState(); renderCalendar(); openDayCardModal(dateStr);
     };
     bindMealHandlers(document.getElementById('dc-meals'), dateStr, () => { renderCalendar(); openDayCardModal(dateStr); });
@@ -422,7 +431,7 @@
         ${(pace && !targets.isMinor) ? `
           <div class="pace-bar">
             <span class="muted">${esc(t.paceLabel)}: <b class="${(isGainGoal ? pace.ratePerWeek >= 0 : pace.ratePerWeek <= 0) ? 'txt-green' : 'txt-red'}">${pace.ratePerWeek > 0 ? '+' : ''}${pace.ratePerWeek} ${esc(t.wkUnit)}</b></span>
-            ${pace.etaWeeks != null ? `<span class="semibold u-s26">${esc(t.etaPrefix)} ${pace.etaWeeks} ${esc(t.etaWeeks === 1 && A.state.lang === 'en' ? 'wk' : t.etaWeeks)}</span>` : ''}
+            ${pace.etaWeeks != null ? `<span class="semibold u-s26">${esc(t.etaPrefix)} ${pace.etaWeeks} ${esc(pace.etaWeeks === 1 && A.state.lang === 'en' ? 'wk' : t.etaWeeks)}</span>` : ''}
           </div>` : ''}
       </div>
 
@@ -470,9 +479,9 @@
           <div class="form-row"><label for="set-height">${esc(t.height)}</label><input type="number" inputmode="numeric" class="input" id="set-height" value="${prof.height}" /></div>
         </div>
         <div class="grid-3">
-          <div class="form-row"><label for="set-sw">${esc(t.startWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-sw" value="${prof.startWeight}" /></div>
-          <div class="form-row"><label for="set-cw">${esc(t.curWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-cw" value="${prof.currentWeight}" /></div>
-          <div class="form-row"><label for="set-tw">${esc(t.targetWeightLabel)}</label><input type="number" step="0.1" class="input" id="set-tw" value="${prof.targetWeight}" /></div>
+          <div class="form-row"><label for="set-sw">${esc(t.startWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="set-sw" value="${prof.startWeight}" /></div>
+          <div class="form-row"><label for="set-cw">${esc(t.curWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="set-cw" value="${prof.currentWeight}" /></div>
+          <div class="form-row"><label for="set-tw">${esc(t.targetWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="set-tw" value="${prof.targetWeight}" /></div>
         </div>
         <div class="form-row">
           <label for="set-pal">${esc(t.activityLabel)}</label>
@@ -504,7 +513,7 @@
           </span>
         </label>
         <div class="sub-card small u-s30">
-          <div>BMR: <b>${fmtInt(targets.bmr)}</b> · TDEE: <b>${fmtInt(targets.tdee)}</b> · ${esc(t.goal)}: <b class="u-s37">${fmtInt(targets.targetKcal)} ${t.kcal}</b></div>
+          <div>${A.state.lang === 'ru' ? 'Баз. обмен (BMR)' : 'BMR'}: <b>${fmtInt(targets.bmr)}</b> · ${A.state.lang === 'ru' ? 'Норма (TDEE)' : 'TDEE'}: <b>${fmtInt(targets.tdee)}</b> · ${esc(t.goal)}: <b class="u-s37">${fmtInt(targets.targetKcal)} ${t.kcal}</b></div>
           <div class="u-s31">${t.pShort}: <b class="u-s39">${targets.proteinG}${t.g}</b> · ${t.fShort}: <b>${targets.fatG}${t.g}</b> · ${t.cShort}: <b>${targets.carbG}${t.g}</b></div>
           ${targets.floorClamped ? `<div class="u-s102">${esc(t.floorNote)}</div>` : ''}
           ${targets.belowBmrWarning ? `<div class="u-s103">${esc(t.bmrWarn)}</div>` : ''}
@@ -711,15 +720,19 @@
           ? (A.state.lang === 'ru' ? `${T().importConfirm} Текущие фото прогресса также будут удалены.` : `${T().importConfirm} Existing progress photos will also be cleared.`)
           : T().importConfirm;
         A.confirmModal(confirmMsg, async () => {
+          const prevState = A.state;
+          const prevPhotos = A.photos;
           try {
+            await A.storage.idbClear('photos');
+            const photoVals = Object.values(nextPhotos);
+            for (const p of photoVals) { const ok = await A.storage.idbPut('photos', p); if (ok === false) throw new Error('idbPut photos failed'); }
+            await A.storage.writeNativePhotosNow(nextPhotos);
             A.state = nextState;
             A.photos = nextPhotos;
-            await A.storage.idbClear('photos');
-            const photoVals = Object.values(A.photos);
-            for (const p of photoVals) { const ok = await A.storage.idbPut('photos', p); if (ok === false) throw new Error('idbPut photos failed'); }
-            await A.storage.writeNativePhotosNow(A.photos);
             A.applyTheme(); A.saveState(true, true); A.renderAll(); A.showToast(T().importOk);
           } catch (impErr) {
+            A.state = prevState;
+            A.photos = prevPhotos;
             if (A.logWarn) A.logWarn('backupImportApply', impErr);
             A.showToast(T().importErr);
           }

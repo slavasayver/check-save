@@ -562,6 +562,7 @@
 
   function compute7DayFoodStats(days, refDate = new Date()) {
     const d = new Date(refDate.getTime());
+    d.setHours(12, 0, 0, 0);
     let kSum = 0, pSum = 0, cnt = 0;
     for (let i = 0; i < 7; i++) {
       const m = sumDayMacros(days, todayISO(d));
@@ -596,9 +597,23 @@
     ['семга', 'лосось', 'salmon'],
     ['суши', 'ролл', 'роллы', 'sushi', 'roll'],
     ['прот', 'протеин', 'сывороточн', 'whey', 'protein'],
-    ['масло', 'оливк', 'olive'],
+    ['оливковое', 'оливк', 'olive'],
     ['хлеб', 'батон', 'bread'],
-    ['какао', 'шоколад', 'chocolate']
+    ['какао', 'шоколад', 'chocolate'],
+    ['творог', 'творожн', 'cottage'],
+    ['молоко', 'молочн', 'milk'],
+    ['сыр', 'сырн', 'cheese'],
+    ['кефир', 'kefir'],
+    ['йогурт', 'yogurt'],
+    ['рыба', 'рыбн', 'fish'],
+    ['рис', 'рисов', 'rice'],
+    ['макароны', 'паста', 'спагетти', 'pasta', 'spaghetti'],
+    ['овсянка', 'геркулес', 'овсян', 'oatmeal', 'oats'],
+    ['шаурма', 'шаверма', 'донер', 'shawarma', 'doner'],
+    ['бургер', 'чизбургер', 'burger'],
+    ['пельмени', 'пельмен', 'dumplings'],
+    ['чечевица', 'чечевичн', 'lentils'],
+    ['фасоль', 'фасолев', 'beans']
   ];
 
   function expandQueryToken(tok) {
@@ -611,12 +626,26 @@
     return out;
   }
 
+  const searchHayCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function getSearchHay(item) {
+    if (!item || typeof item !== 'object') return '';
+    const ru = item.ru || '', en = item.en || '';
+    if (searchHayCache) {
+      const hit = searchHayCache.get(item);
+      if (hit && hit.ru === ru && hit.en === en) return hit.hay;
+      const hay = normalizeSearch(`${ru} ${en}`);
+      searchHayCache.set(item, { ru, en, hay });
+      return hay;
+    }
+    return normalizeSearch(`${ru} ${en}`);
+  }
+
   function compileFoodQuery(rawQuery) {
     const q = normalizeSearch(rawQuery);
     if (!q) return null;
     const tokenGroups = q.split(' ').filter(Boolean).map(expandQueryToken);
     return item => {
-      const hay = normalizeSearch(`${item && item.ru || ''} ${item && item.en || ''}`);
+      const hay = getSearchHay(item);
       return tokenGroups.every(alts => alts.some(alt => hay.includes(alt)));
     };
   }
@@ -712,7 +741,7 @@
       }
     }
     const ov = parseNum(cookedGramsOverride);
-    const finalG = (Number.isFinite(ov) && ov >= 10) ? Math.round(ov) : Math.round(rawG);
+    const finalG = (Number.isFinite(ov) && ov >= 10) ? Math.min(MAX_FOOD_GRAMS, Math.round(ov)) : Math.round(rawG);
     const mult = finalG > 0 ? (100 / finalG) : 0;
     return {
       rawGrams: Math.round(rawG),

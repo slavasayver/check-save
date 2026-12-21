@@ -21,15 +21,21 @@
     document.getElementById('rec-x').onclick = () => { A.closeModal(); };
     document.getElementById('rec-fresh').onclick = () => { A.closeModal(); };
     document.getElementById('rec-restore').onclick = async () => {
+      const prevState = A.state;
+      const prevPhotos = A.photos;
       try {
-        A.state = A.mergeState(backupObj.state);
-        A.photos = sanitizePhotos(backupObj.photos);
+        const nextState = A.mergeState(backupObj.state);
+        const nextPhotos = sanitizePhotos(backupObj.photos);
         await A.storage.idbClear('photos');
-        const recPhotos = Object.values(A.photos);
+        const recPhotos = Object.values(nextPhotos);
         for (const p of recPhotos) { const ok = await A.storage.idbPut('photos', p); if (ok === false) throw new Error('idbPut photos failed'); }
-        await A.storage.writeNativePhotosNow(A.photos);
+        await A.storage.writeNativePhotosNow(nextPhotos);
+        A.state = nextState;
+        A.photos = nextPhotos;
         A.applyTheme(); A.saveState(true, true); A.closeModal(true); A.renderAll(); A.showToast(t.importOk);
       } catch (err) {
+        A.state = prevState;
+        A.photos = prevPhotos;
         if (A.logWarn) A.logWarn('recRestore', err);
         A.showToast(t.importErr);
       }
@@ -64,10 +70,10 @@
         content = `
           <div class="form-row"><label>${esc(t.langLabel)}</label><div class="grid-2"><button class="chip ${A.state.lang==='ru'?'active':''} u-s33" id="ob-ru">Русский</button><button class="chip ${A.state.lang==='en'?'active':''} u-s33" id="ob-en">English</button></div></div>
           <div class="form-row"><label>${esc(t.sex)}</label><div class="grid-2"><button class="chip ${draft.sex==='M'?'active':''} u-s33" id="ob-sex-m">${esc(t.male)}</button><button class="chip ${draft.sex==='F'?'active':''} u-s33" id="ob-sex-f">${esc(t.female)}</button></div></div>
-          <div class="grid-2"><div class="form-row"><label for="ob-age">${esc(t.age)}</label><input type="number" inputmode="numeric" min="${MIN_AGE}" max="120" class="input" id="ob-age" value="${draft.age}" /></div><div class="form-row"><label for="ob-height">${esc(t.height)}</label><input type="number" class="input" id="ob-height" value="${draft.height}" /></div></div>`;
+          <div class="grid-2"><div class="form-row"><label for="ob-age">${esc(t.age)}</label><input type="number" inputmode="numeric" min="${MIN_AGE}" max="120" class="input" id="ob-age" value="${draft.age}" /></div><div class="form-row"><label for="ob-height">${esc(t.height)}</label><input type="number" class="input" inputmode="numeric" id="ob-height" value="${draft.height}" /></div></div>`;
       } else if (step === 2) {
         content = `
-          <div class="grid-2"><div class="form-row"><label for="ob-cw">${esc(t.curWeightLabel)}</label><input type="number" step="0.1" class="input" id="ob-cw" value="${draft.currentWeight}" /></div><div class="form-row"><label for="ob-tw">${esc(t.targetWeightLabel)}</label><input type="number" step="0.1" class="input" id="ob-tw" value="${draft.targetWeight}" /></div></div>
+          <div class="grid-2"><div class="form-row"><label for="ob-cw">${esc(t.curWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="ob-cw" value="${draft.currentWeight}" /></div><div class="form-row"><label for="ob-tw">${esc(t.targetWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="ob-tw" value="${draft.targetWeight}" /></div></div>
           <div class="form-row"><label for="ob-pal">${esc(t.activityLabel)}</label><select class="select" id="ob-pal">${t.palOptions.map(o => `<option value="${o.v}" ${Number(draft.pal)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select><div class="small muted u-s58">${esc(t.activityHint)}</div></div>`;
       } else if (step === 3) {
         const defSelected = obUnder18 ? 0 : (draft.deficitPct != null ? Number(draft.deficitPct) : 20);
@@ -85,8 +91,8 @@
         content = `
           <div class="sub-card u-s29">
             <div class="bold u-s64">${esc(t.obPreviewTitle)}</div>
-            <div class="row-between"><span>BMR (Mifflin–St Jeor):</span><b>${fmtInt(calc.bmr)} ${t.kcal}</b></div>
-            <div class="row-between u-s31"><span>TDEE:</span><b>${fmtInt(calc.tdee)} ${t.kcal}</b></div>
+            <div class="row-between"><span>${A.state.lang === 'ru' ? 'Базовый обмен (BMR, Миффлин–Сан-Жеор):' : 'BMR (Mifflin–St Jeor):'}</span><b>${fmtInt(calc.bmr)} ${t.kcal}</b></div>
+            <div class="row-between u-s31"><span>${A.state.lang === 'ru' ? 'Суточный расход (TDEE):' : 'TDEE:'}</span><b>${fmtInt(calc.tdee)} ${t.kcal}</b></div>
             <div class="row-between u-s65"><span>${esc(t.goal)}:</span><b class="u-s37">${fmtInt(calc.targetKcal)} ${t.kcal}</b></div>
             <div class="row-between u-s66">
               <span class="semibold u-s39">${esc(t.proteinPriority)}</span><b class="u-s67">${calc.proteinG} ${t.g}</b>

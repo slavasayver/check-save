@@ -30,8 +30,10 @@
     --shadow-card: 0 0 0 1px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -10px rgba(30, 50, 100, 0.07);
     --shadow-float: 0 0 0 1px rgba(15, 23, 42, 0.06), 0 14px 36px -8px rgba(15, 23, 42, 0.14), 0 3px 8px rgba(15, 23, 42, 0.05);
     --ease: cubic-bezier(0.2, 0, 0, 1);
-    --safe-top: env(safe-area-inset-top, 0px);
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   }
 
   html[data-theme="dark"] {
@@ -241,7 +243,7 @@
   .app-header {
     position: sticky; top: 0; z-index: 30;
     background: var(--bg);
-    padding: 12px 16px 8px; padding-top: calc(12px + env(safe-area-inset-top, 0px));
+    padding: 12px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left)); padding-top: calc(12px + var(--safe-top));
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
   }
   .hdr-title-wrap { min-width: 0; flex: 1; }
@@ -260,7 +262,7 @@
   }
   .hdr-btn:active { transform: scale(0.94); }
 
-  .main-scroll { flex: 1; padding: 6px 16px 104px; padding-bottom: calc(104px + var(--safe-bottom)); }
+  .main-scroll { flex: 1; padding: 6px calc(16px + var(--safe-right)) 104px calc(16px + var(--safe-left)); padding-bottom: calc(104px + var(--safe-bottom)); }
 
   /* 2026 Floating Frosted Pill Navigation with Soft Bottom Edge Dissolve */
   .bottom-nav-wrap {
@@ -302,7 +304,7 @@
     position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
     z-index: 100; background: var(--bg); overflow: hidden;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 24px; padding-top: calc(24px + env(safe-area-inset-top, 0px)); text-align: center;
+    padding: 24px; padding-top: calc(24px + var(--safe-top)); text-align: center;
     transition: opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1);
     will-change: transform, opacity;
     transform: translateZ(0);

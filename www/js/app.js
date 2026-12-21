@@ -325,6 +325,7 @@
         if (obOverlay && !obOverlay.classList.contains('hidden')) {
           const obBack = document.getElementById('ob-back');
           if (obBack) obBack.click();
+          else cap.Plugins.App.exitApp();
           return;
         }
         if (A.state.activeTab !== 'today') {

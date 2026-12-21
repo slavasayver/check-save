@@ -356,8 +356,8 @@
           </div>
           ${(pL && pR && safeImageUrl(pL.dataUrl) && safeImageUrl(pR.dataUrl)) ? `
             <div class="compare-stage" id="cmp-stage">
-              <img src="${esc(safeImageUrl(pR.dataUrl))}" alt="After" />
-              <div class="compare-overlay" id="cmp-overlay"><img src="${esc(safeImageUrl(pL.dataUrl))}" alt="Before" /></div>
+              <img src="${esc(safeImageUrl(pR.dataUrl))}" alt="${esc(t.rightPhoto)}" />
+              <div class="compare-overlay" id="cmp-overlay"><img src="${esc(safeImageUrl(pL.dataUrl))}" alt="${esc(t.leftPhoto)}" /></div>
               <div class="compare-divider" id="cmp-divider"><div class="compare-knob">◀ ▶</div></div>
             </div>
             <div class="row-between small u-s52"><span>${pL.weight} ${esc(t.kg)} (${pL.date})</span><span>${pR.weight} ${esc(t.kg)} (${pR.date})</span></div>
