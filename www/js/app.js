@@ -1,4 +1,4 @@
-// Check Save v1.2.4 — Application Bootstrap & Coordinator
+// Check Save v1.2.5 — Application Bootstrap & Coordinator
 (function () {
   'use strict';
 

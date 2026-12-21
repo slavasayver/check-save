@@ -1,5 +1,5 @@
-// Check Save v1.2.4 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
-const CACHE_NAME = 'check-save-v1.2.4';
+// Check Save v1.2.5 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
+const CACHE_NAME = 'check-save-v1.2.5';
 const ASSETS = [
   './',
   './index.html',

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.5] - 2026-12-21
+### Expanded Food Database, Reliability & Android/RuStore Audit
+- **Expanded food database:** 1210 products (933 exact ingredients + 277 dishes) and 515 household unit mappings, with Atwater-validated macros, new search synonyms, and a WeakMap-backed search haystack cache.
+- **Bug fixes:** backup import/restore rollback guard, double-tap guards for food and custom-food save buttons, recipe ingredient result limit `8 → 12`, `etaWeeks` pluralization fix, DST-safe noon guard for 7-day stats, recipe cooked-weight clamp to `MAX_FOOD_GRAMS`, and `dayMaxItemsErr` handling.
+- **Android WebView / RuStore 2026:** safe-area fallback variables for WebView `<140`, `android:enableOnBackInvokedCallback="true"`, `adjustResize`, minor RU compliance (ФЗ-168) wording/label fixes, and localized comparison alt text.
+- **Tests & CI:** added `tests/audit-2026.test.js` covering the 1210-item DB, Atwater balance, 515 units, search performance/synonyms, extreme inputs, i18n parity and Android/RuStore checks; added it to `npm test`.
+- **Version bump:** `1.2.5` (`versionCode 15`) and Service Worker cache `check-save-v1.2.5`.
+
 ## [1.2.4] - 2026-12-20
 ### Security, Accessibility & Reliability Patch
 - **Strict zero-inline-style CSP:** `www/index.html` now enforces `style-src 'self'` without `'unsafe-inline'`; inline `style="..."` attributes were moved to utility classes in `www/styles.css`, and static checks reject inline styles and loosened CSP.
