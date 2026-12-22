@@ -21,57 +21,89 @@
       "@type": "Person",
       "@id": "https://slavasayver.github.io/#person",
       "name": "Кузьмин Вячеслав Сергеевич",
-      "alternateName": ["slavasayver", "славасейвер", "SlavaSayver", "Slava Sayver", "Слава Сейвер", "Вячеслав Кузьмин", "Slava Kuzmin"],
-      "url": "https://slavasayver.github.io/",
-      "email": "slavasayver@gmail.com",
-      "jobTitle": "Software & 2D Game Developer",
-      "affiliation": [
-        {
-          "@type": "OrganizationRole",
-          "roleName": "Founder",
-          "memberOf": { "@id": "https://slavasayver.github.io/#iteration-ideas" }
-        }
+      "alternateName": [
+        "slavasayver",
+        "славасейвер",
+        "SlavaSayver",
+        "Vyacheslav Sergeevich Kuzmin",
+        "Вячеслав Кузьмин"
       ],
+      "url": "https://slavasayver.github.io/",
+      "jobTitle": "Product Builder, Open-Source & Dataset Author",
+      "identifier": {
+        "@type": "PropertyValue",
+        "propertyID": "ORCID",
+        "value": "0009-0001-1451-4550",
+        "url": "https://orcid.org/0009-0001-1451-4550"
+      },
       "sameAs": [
         "https://github.com/slavasayver",
+        "https://huggingface.co/slavasayver",
+        "https://orcid.org/0009-0001-1451-4550",
+        "https://habr.com/ru/users/slavasayver/",
+        "https://vk.ru/slavasayver",
         "https://www.linkedin.com/in/vyacheslav-kuzmin/",
         "https://slavasayver.itch.io/",
         "https://t.me/slavasayver",
         "https://www.youtube.com/@slavasayver",
         "https://www.twitch.tv/slavasayver",
         "https://www.tiktok.com/@slavasayver",
-        "https://www.instagram.com/slavasayver/",
-        "https://slavasayver.itch.io/check-save"
+        "https://www.instagram.com/slavasayver/"
       ],
-      "knowsAbout": ["Android Development", "Open Source", "Game Development", "Data Processing", "Check Save"]
-    },
-    {
-      "@type": "Organization",
-      "@id": "https://slavasayver.github.io/#iteration-ideas",
-      "name": "Итерация Идей",
-      "alternateName": "Iteration Ideas",
-      "legalName": "ИП Кузьмин Вячеслав Сергеевич",
-      "taxID": "421305862194",
-      "url": "https://slavasayver.github.io/#iteration-ideas",
-      "founder": { "@id": "https://slavasayver.github.io/#person" }
+      "knowsAbout": [
+        "Offline-first Apps",
+        "Open Source",
+        "Nutrition Datasets",
+        "LLM Evaluation",
+        "Capacitor",
+        "Android",
+        "Check Save"
+      ]
     },
     {
       "@type": "SoftwareApplication",
       "@id": "https://slavasayver.github.io/check-save/#app",
       "name": "Check Save",
       "alternateName": "Чек Сейв",
-      "softwareVersion": "1.2.6",
       "operatingSystem": "Android, Web",
       "applicationCategory": "HealthApplication",
-      "url": "https://slavasayver.github.io/check-save/",
-      "codeRepository": "https://github.com/slavasayver/check-save",
+      "softwareVersion": "1.2.6",
       "license": "https://opensource.org/licenses/MIT",
-      "isAccessibleForFree": true,
-      "inLanguage": ["ru", "en"],
-      "description": "100% offline, free, open-source calorie, protein, and weight tracker with zero ads, zero servers, and local-only storage.",
-      "author": { "@id": "https://slavasayver.github.io/#person" },
-      "publisher": { "@id": "https://slavasayver.github.io/#person" },
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "RUB" }
+      "url": "https://slavasayver.github.io/check-save/",
+      "downloadUrl": "https://github.com/slavasayver/check-save/releases",
+      "sameAs": [
+        "https://github.com/slavasayver/check-save",
+        "https://slavasayver.itch.io/check-save",
+        "https://alternativeto.net/software/check-save/about/"
+      ],
+      "author": {
+        "@id": "https://slavasayver.github.io/#person"
+      },
+      "publisher": {
+        "@id": "https://slavasayver.github.io/#person"
+      },
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "RUB"
+      }
+    },
+    {
+      "@type": "Dataset",
+      "@id": "https://huggingface.co/datasets/slavasayver/checksave-ru-nutrition-bench#dataset",
+      "name": "checksave-ru-nutrition-bench",
+      "version": "1.0.1",
+      "license": "https://opensource.org/licenses/MIT",
+      "identifier": "https://doi.org/10.5281/zenodo.25530784",
+      "url": "https://huggingface.co/datasets/slavasayver/checksave-ru-nutrition-bench",
+      "sameAs": [
+        "https://github.com/slavasayver/checksave-ru-nutrition-bench",
+        "https://doi.org/10.5281/zenodo.25530784",
+        "https://doi.org/10.5281/zenodo.25530785"
+      ],
+      "creator": {
+        "@id": "https://slavasayver.github.io/#person"
+      }
     }
   ]
 }
