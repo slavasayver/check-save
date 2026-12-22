@@ -90,27 +90,31 @@
       const all = getAllFoods(), q = query.trim();
       const matchQuery = q ? compileFoodQuery(q) : null;
       const favSet = new Set(A.state.favorites);
+      const recentRank = new Map();
+      for (let i = 0; i < A.state.recent.length; i++) recentRank.set(A.state.recent[i], i);
       const customIdSet = new Set((A.state.customFoods || []).map(cf => cf.id));
       let list = all.filter(item => {
         if (mode === 'exact' && item.mode !== 'exact') return false;
         if (mode === 'dish' && item.mode !== 'dish') return false;
         if (mode === 'fav' && !favSet.has(item.id)) return false;
-        if (mode === 'recent' && !A.state.recent.includes(item.id)) return false;
+        if (mode === 'recent' && !recentRank.has(item.id)) return false;
         if (cat !== 'all' && item.cat !== cat) return false;
         if (matchQuery && !matchQuery(item)) return false;
         return true;
       });
       if (mode === 'recent' && !q) {
-        list.sort((a, b) => A.state.recent.indexOf(a.id) - A.state.recent.indexOf(b.id));
+        list.sort((a, b) => (recentRank.get(a.id) ?? 999) - (recentRank.get(b.id) ?? 999));
       } else if (q) {
-        list.sort((a, b) => scoreFoodMatch(b, q, A.state.lang, favSet.has(b.id), A.state.recent.indexOf(b.id))
-          - scoreFoodMatch(a, q, A.state.lang, favSet.has(a.id), A.state.recent.indexOf(a.id)));
+        list = list
+          .map(item => ({ item, s: scoreFoodMatch(item, q, A.state.lang, favSet.has(item.id), recentRank.has(item.id) ? recentRank.get(item.id) : -1) }))
+          .sort((a, b) => b.s - a.s)
+          .map(x => x.item);
       }
 
       document.getElementById('pk-count').textContent = `${t.foundCount}: ${list.length}`;
       const listEl = document.getElementById('pk-list');
       const bodyEl = document.getElementById('pk-body');
-      if (!list.length) { listEl.innerHTML = `<div class="sub-card muted" style="text-align:center;padding:24px;">${esc(t.noMatches)}</div>`; return; }
+      if (!list.length) { listEl.innerHTML = `<div class="sub-card muted u-s1">${esc(t.noMatches)}</div>`; return; }
 
       listEl.innerHTML = list.slice(0, showLimit).map(item => {
         const isFav = favSet.has(item.id);
@@ -124,26 +128,28 @@
           const gStr = formatCountNum(firstUnit.g);
           metaHtml = `
             <span>1 ${esc(uShort)} ≈ ${gStr} ${t.g} · ${uKcal} ${t.kcal}</span>
-            <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${uProt}${t.g}</span>
+            <span class="pill u-s2">${t.pShort} ${uProt}${t.g}</span>
             <span class="picker-unit-sub">(100${t.g}: ${item.kcal})</span>`;
         } else {
           const tag = item.mode === 'dish' ? (A.state.lang==='ru'?'Блюдо':'Dish') : `100 ${t.g}`;
           metaHtml = `
             <span>${tag} · ${item.kcal} ${t.kcal}</span>
-            <span class="pill" style="background:var(--protein-soft);color:var(--protein);">${t.pShort} ${item.p}${t.g}</span>`;
+            <span class="pill u-s2">${t.pShort} ${item.p}${t.g}</span>`;
         }
         return `
-          <div class="picker-item" role="button" tabindex="0" data-pick="${esc(item.id)}">
-            <div style="min-width:0;flex:1;">
-              <div class="semibold" style="word-break:break-word;">${esc(foodName(item))}</div>
-              <div class="small muted" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;">
+          <div class="picker-item">
+            <button type="button" class="picker-main-btn" data-pick="${esc(item.id)}">
+              <div class="semibold u-s3">${esc(foodName(item))}</div>
+              <div class="small muted u-s4">
                 ${metaHtml}
               </div>
+            </button>
+            <div class="picker-actions">
+              ${isCustom ? `<button type="button" class="food-del-btn" data-edit-custom="${esc(item.id)}" title="${esc(t.editCustomBtn)}" aria-label="${esc(t.editCustomBtn)}">✎</button><button type="button" class="food-del-btn" data-del-custom="${esc(item.id)}" title="${esc(t.delCustomBtn)}" aria-label="${esc(t.delCustomBtn)}">×</button>` : ''}
+              <button type="button" class="fav-btn ${isFav ? 'is-fav' : ''}" data-fav="${esc(item.id)}" aria-label="${esc(t.modeFav)}" aria-pressed="${isFav ? 'true' : 'false'}">★</button>
             </div>
-            ${isCustom ? `<button type="button" class="food-del-btn" data-edit-custom="${esc(item.id)}" title="${esc(t.editCustomBtn)}" aria-label="${esc(t.editCustomBtn)}">✎</button><button type="button" class="food-del-btn" data-del-custom="${esc(item.id)}" title="${esc(t.delCustomBtn)}" aria-label="${esc(t.delCustomBtn)}">×</button>` : ''}
-            <button type="button" class="fav-btn ${isFav ? 'is-fav' : ''}" data-fav="${esc(item.id)}" aria-label="${esc(t.modeFav)}" aria-pressed="${isFav ? 'true' : 'false'}">★</button>
           </div>`;
-      }).join('') + (list.length > showLimit ? `<button class="btn" id="pk-more" style="width:100%;margin-top:6px;">${esc(t.showMore)} (${list.length - showLimit})</button>` : '');
+      }).join('') + (list.length > showLimit ? `<button class="btn u-s5" id="pk-more">${esc(t.showMore)} (${list.length - showLimit})</button>` : '');
 
       if (animateList) { listEl.classList.remove('view-fade'); void listEl.offsetWidth; listEl.classList.add('view-fade'); }
 
@@ -165,6 +171,8 @@
           const idx = (A.state.customFoods || []).findIndex(cf => cf.id === cid);
           if (idx === -1) return;
           const removed = A.state.customFoods[idx];
+          const favIdx = A.state.favorites.indexOf(cid);
+          const recIdx = A.state.recent.indexOf(cid);
           const usedInRecipes = (A.state.customFoods || []).some(cf => cf.id !== cid && Array.isArray(cf.ingredients) && cf.ingredients.some(ing => ing.id === cid));
           A.state.customFoods.splice(idx, 1);
           A.state.favorites = A.state.favorites.filter(id => id !== cid);
@@ -175,6 +183,8 @@
           const delMsg = `${t.deletedToast}: ${nm.length > 22 ? nm.slice(0, 21).trim() + '…' : nm}` + (usedInRecipes ? (A.state.lang === 'ru' ? ' (используется в рецепте)' : ' (used in a recipe)') : '');
           A.showToast(delMsg, () => {
             A.state.customFoods.splice(Math.min(idx, A.state.customFoods.length), 0, removed);
+            if (favIdx >= 0 && !A.state.favorites.includes(cid)) A.state.favorites.splice(Math.min(favIdx, A.state.favorites.length), 0, cid);
+            if (recIdx >= 0 && !A.state.recent.includes(cid)) A.state.recent.splice(Math.min(recIdx, A.state.recent.length), 0, cid);
             A.saveState(true);
             renderPickerList(false);
           });
@@ -195,13 +205,13 @@
 
     A.openModal(`
       <div class="modal-head">
-        <div class="bold" style="font-size:17px;">${esc(t.meals[mealKey])}</div>
-        <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+        <div class="bold u-s6">${esc(t.meals[mealKey])}</div>
+        <div class="u-s7">
           <button class="btn btn-sm btn-ink" id="pk-custom-btn">${esc(t.addCustom)}</button>
-          <button type="button" class="btn btn-icon" id="pk-close" aria-label="${esc(t.cancel)}" style="margin-left:4px;">×</button>
+          <button type="button" class="btn btn-icon u-s8" id="pk-close" aria-label="${esc(t.cancel)}">×</button>
         </div>
       </div>
-      <div style="padding:12px 18px 8px;border-bottom:1px solid var(--hairline);display:flex;flex-direction:column;gap:8px;flex-shrink:0;background:var(--card);">
+      <div class="u-s9">
         <input type="search" class="input" id="pk-search" value="${esc(query)}" placeholder="${esc(t.searchFood)}" />
         <div class="h-scroll" id="pk-modes">
           <button class="chip ${mode==='all'?'active':''}" data-mode="all">${esc(t.modeAll)}</button>
@@ -213,7 +223,7 @@
         <div class="h-scroll hidden" id="pk-cats"></div>
         <div class="small muted" id="pk-count"></div>
       </div>
-      <div class="modal-body" id="pk-body" style="flex:1 1 auto;min-height:0;">
+      <div class="modal-body u-s10" id="pk-body">
         <div id="pk-list"></div>
       </div>`, false);
 
@@ -227,7 +237,12 @@
       );
     };
     const searchEl = document.getElementById('pk-search');
-    searchEl.oninput = () => { query = searchEl.value; showLimit = 70; renderPickerList(false); };
+    let searchTimer = null;
+    searchEl.oninput = () => {
+      query = searchEl.value; showLimit = 70;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { if (document.getElementById('pk-list')) renderPickerList(false); }, 60);
+    };
     document.getElementById('pk-modes').querySelectorAll('[data-mode]').forEach(btn => {
       btn.onclick = () => {
         mode = btn.getAttribute('data-mode'); cat = 'all'; showLimit = 70;
@@ -316,8 +331,8 @@
         const uShort = isRu ? (u.shortRu || 'шт') : (u.shortEn || 'pc');
         const quickList = Array.isArray(u.quick) && u.quick.length ? u.quick : [1, 2, 3, 4, 5];
         return `
-          <div class="small muted semibold" style="margin-bottom:6px;">${esc(t.measureLabel)}</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${modeChips}</div>
+          <div class="small muted semibold u-s11">${esc(t.measureLabel)}</div>
+          <div class="u-s12">${modeChips}</div>
           <div class="unit-stepper-row">
             <div class="unit-stepper">
               <button type="button" class="unit-step-btn" id="fd-u-minus" aria-label="−${formatCountNum(u.step || 1)} ${esc(uShort)}">−</button>
@@ -325,16 +340,16 @@
               <span class="unit-step-unit">${esc(uShort)}</span>
               <button type="button" class="unit-step-btn" id="fd-u-plus" aria-label="+${formatCountNum(u.step || 1)} ${esc(uShort)}">+</button>
             </div>
-            <div class="unit-hint" id="fd-u-formula" style="margin:0;"></div>
+            <div class="unit-hint u-s13" id="fd-u-formula"></div>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+          <div class="u-s14">
             ${quickList.map(q => `<button type="button" class="chip ${Number(unitCount) === Number(q) ? 'active' : ''}" data-ucnt="${q}">${q === 0.5 ? '½' : formatCountNum(q)} ${esc(uShort)}</button>`).join('')}
           </div>`;
       }
       return `
-        <div class="small muted semibold" style="margin-bottom:6px;">${esc(t.measureLabel)}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${modeChips}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+        <div class="small muted semibold u-s11">${esc(t.measureLabel)}</div>
+        <div class="u-s12">${modeChips}</div>
+        <div class="u-s14">
           <button type="button" class="chip" data-addg="50">+50 ${t.g}</button>
           <button type="button" class="chip" data-addg="100">+100 ${t.g}</button>
           <button type="button" class="chip" data-addg="150">+150 ${t.g}</button>
@@ -345,17 +360,17 @@
 
     A.openModal(`
       <div class="modal-head">
-        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+        <div class="u-s15">
           ${onBack ? `<button type="button" class="btn btn-icon" id="fd-back" aria-label="${esc(t.obBack)}">←</button>` : ``}
-          <div class="bold" style="font-size:15.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;">${esc(foodName(food))}</div>
+          <div class="bold u-s16">${esc(foodName(food))}</div>
         </div>
         <button type="button" class="btn btn-icon" id="fd-close" aria-label="${esc(t.cancel)}">×</button>
       </div>
       <div class="modal-body">
         <div id="fd-controls-wrap">
           ${isDish ? `
-            <div class="small muted semibold" style="margin-bottom:8px;">${esc(t.portionsLabel)}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;" id="fd-portions">
+            <div class="small muted semibold u-s17">${esc(t.portionsLabel)}</div>
+            <div class="u-s14" id="fd-portions">
               ${food.portions.map((q, idx) => {
                 const lbl = isRu ? q.ru : q.en;
                 const active = existingEntry ? (selPortionRu === q.ru || selPortionEn === q.en || existingEntry.portionLabel === q.ru || existingEntry.portionLabel === q.en) : (idx === defIdx);
@@ -363,7 +378,7 @@
               }).join('')}
             </div>
           ` : (hasUnits ? renderUnitControlsHtml() : `
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;">
+            <div class="u-s14">
               <button type="button" class="chip" data-addg="50">+50 ${t.g}</button>
               <button type="button" class="chip" data-addg="100">+100 ${t.g}</button>
               <button type="button" class="chip" data-addg="150">+150 ${t.g}</button>
@@ -372,25 +387,25 @@
             </div>
           `)}
         </div>
-        <div class="grid-2" style="margin-bottom:14px;">
-          <div class="form-row" style="margin:0;">
-            <label>${esc(t.grams)}</label>
+        <div class="grid-2 u-s18">
+          <div class="form-row u-s13">
+            <label for="fd-grams">${esc(t.grams)}</label>
             <input type="number" inputmode="decimal" step="1" min="1" class="input" id="fd-grams" value="${grams}" />
             <div class="unit-hint" id="fd-grams-hint"></div>
           </div>
-          <div class="form-row" style="margin:0;"><label>${esc(t.timeLabel)}</label><input type="time" class="input" id="fd-time" value="${esc(timeVal)}" /></div>
+          <div class="form-row u-s13"><label for="fd-time">${esc(t.timeLabel)}</label><input type="time" class="input" id="fd-time" value="${esc(timeVal)}" /></div>
         </div>
         ${existingEntry ? `
-          <div class="form-row" style="margin-bottom:14px;">
-            <label>${esc(t.mealSlotLabel)}</label>
+          <div class="form-row u-s18">
+            <label for="fd-meal">${esc(t.mealSlotLabel)}</label>
             <select class="select" id="fd-meal">
               ${['breakfast', 'lunch', 'snacks', 'dinner'].map(mk => `<option value="${mk}" ${existingEntry.meal === mk ? 'selected' : ''}>${esc(t.meals[mk])}</option>`).join('')}
             </select>
           </div>` : ''}
-        <div class="sub-card" id="fd-preview" style="margin-bottom:16px;"></div>
-        <div style="display:flex;gap:10px;">
+        <div class="sub-card u-s19" id="fd-preview"></div>
+        <div class="u-s20">
           ${existingEntry ? `<button class="btn btn-danger" id="fd-del">${esc(t.delete)}</button>` : ''}
-          <button class="btn btn-ink" id="fd-save" style="flex:1;">${esc(t.saveFull)}</button>
+          <button class="btn btn-ink u-s21" id="fd-save">${esc(t.saveFull)}</button>
         </div>
       </div>`, false);
 
@@ -405,14 +420,14 @@
       const k = gVal / 100;
       prevEl.innerHTML = `
         <div class="row-between">
-          <div style="display:flex;align-items:baseline;gap:5px;"><span style="font-size:26px;font-weight:800;">${Math.round(food.kcal * k)}</span> <span class="small muted">${t.kcal}</span></div>
-          <div class="pill" style="background:var(--protein-soft);color:var(--protein);padding:5px 11px;font-size:13px;">
+          <div class="u-s22"><span class="u-s23">${Math.round(food.kcal * k)}</span> <span class="small muted">${t.kcal}</span></div>
+          <div class="pill u-s24">
             ${esc(t.proteinPriority)}: <b>${round1(food.p * k)} ${t.g}</b>
           </div>
         </div>
-        <div class="row-between small muted" style="margin-top:8px;">
-          <span>${esc(t.fats)}: <b style="color:var(--text);">${round1(food.f * k)} ${t.g}</b></span>
-          <span>${esc(t.carbs)}: <b style="color:var(--text);">${round1(food.c * k)} ${t.g}</b></span>
+        <div class="row-between small muted u-s25">
+          <span>${esc(t.fats)}: <b class="u-s26">${round1(food.f * k)} ${t.g}</b></span>
+          <span>${esc(t.carbs)}: <b class="u-s26">${round1(food.c * k)} ${t.g}</b></span>
         </div>`;
       if (hasUnits) {
         const refU = activeUnitIdx >= 0 ? units[activeUnitIdx] : units[0];
@@ -539,7 +554,9 @@
     };
     const delBtn = document.getElementById('fd-del');
     if (delBtn && existingEntry) delBtn.onclick = () => { A.closeModal(); deleteFoodWithUndo(dateStr, existingEntry.uid, onDone); };
+    let fdSaving = false;
     document.getElementById('fd-save').onclick = () => {
+      if (fdSaving) return;
       const rawG = parseNum(gramsEl.value);
       if (!Number.isFinite(rawG) || rawG <= 0 || rawG > MAX_FOOD_GRAMS) { A.showToast(t.gramsErr); gramsEl.focus(); return; }
       const g = Math.max(1, Math.round(rawG)), tm = isValidTime(timeEl.value) ? timeEl.value : nowTimeStr(), day = ensureDay(dateStr);
@@ -552,11 +569,13 @@
         existingEntry.portionLabel = selPortionLabel;
         existingEntry.portionRu = selPortionRu; existingEntry.portionEn = selPortionEn;
       } else {
+        if (day.items.length >= (A.Core.MAX_ITEMS_PER_DAY || 200)) { A.showToast(t.dayMaxItemsErr || t.gramsErr); return; }
         stampDayTargets(day);
         day.mealTimes[mealKey] = tm;
         day.items.push({ uid: uid(), foodId: food.id, meal: mealKey, grams: g, time: tm, portionLabel: selPortionLabel, portionRu: selPortionRu, portionEn: selPortionEn, ru: food.ru, en: food.en, kcal100: food.kcal, p100: food.p, f100: food.f, c100: food.c });
         pushRecent(food.id);
       }
+      fdSaving = true;
       A.saveState(); A.closeModal(); if (onDone) onDone();
     };
     updatePrev();
@@ -622,64 +641,64 @@
       const rs = getVal('rcp-servings'); if (rs !== null) draft.rcpServings = rs;
     };
     const renderCustom = () => {
-      const fieldRu = `<div class="form-row"><label>${esc(t.nameRu)}</label><input class="input" id="cf-ru" value="${esc(draft.ru)}" placeholder="${isRu ? 'Напр. Омлет с сыром' : 'Optional (Cyrillic)'}" /></div>`;
-      const fieldEn = `<div class="form-row"><label>${esc(t.nameEn)}</label><input class="input" id="cf-en" value="${esc(draft.en)}" placeholder="${isRu ? 'Напр. Cheese omelet (опц.)' : 'e.g. Cheese omelet'}" /></div>`;
+      const fieldRu = `<div class="form-row"><label for="cf-ru">${esc(t.nameRu)}</label><input class="input" id="cf-ru" value="${esc(draft.ru)}" placeholder="${isRu ? 'Напр. Омлет с сыром' : 'Optional (Cyrillic)'}" /></div>`;
+      const fieldEn = `<div class="form-row"><label for="cf-en">${esc(t.nameEn)}</label><input class="input" id="cf-en" value="${esc(draft.en)}" placeholder="${isRu ? 'Напр. Cheese omelet (опц.)' : 'e.g. Cheese omelet'}" /></div>`;
       let bodyFields = '';
       if (cMode === 'recipe') {
         const rm = computeRecipeMacros(draft.rcpItems, draft.rcpCookedG);
         const srv = Math.max(1, Math.round(clamp(finiteOr(draft.rcpServings, 1), 1, 20)));
         const oneSrvG = rm.finalGrams > 0 ? Math.max(1, Math.round(rm.finalGrams / srv)) : 0;
         bodyFields = `
-          <div class="form-row" style="margin-bottom:8px;">
-            <label>${esc(t.rcpAddIng)}</label>
+          <div class="form-row u-s17">
+            <label for="rcp-search">${esc(t.rcpAddIng)}</label>
             <input type="search" class="input" id="rcp-search" value="${esc(draft.rcpQuery)}" placeholder="${esc(t.rcpSearchPh)}" />
             <div class="rcp-search-box" id="rcp-results"></div>
           </div>
           <div class="rcp-list" id="rcp-list">
             ${draft.rcpItems.map((it, idx) => `
               <div class="rcp-row">
-                <div style="min-width:0;flex:1;">
-                  <div class="semibold small" style="word-break:break-word;">${esc(isRu ? it.ru : it.en)}${it.missingRef ? ` <span class="rcp-warn-pill">${isRu ? 'удалён' : 'deleted'}</span>` : ''}</div>
+                <div class="u-s27">
+                  <div class="semibold small u-s3">${esc(isRu ? it.ru : it.en)}${it.missingRef ? ` <span class="rcp-warn-pill">${isRu ? 'удалён' : 'deleted'}</span>` : ''}</div>
                   <div class="small muted">${Math.round(it.kcal100 * it.grams / 100)} ${t.kcal} · ${t.pShort} ${round1(it.p100 * it.grams / 100)}${t.g}</div>
                 </div>
-                <input type="number" min="1" max="5000" step="1" class="input" style="width:74px;padding:6px 8px;text-align:center;" data-rcp-g="${idx}" value="${it.grams}" aria-label="${esc(isRu ? it.ru : it.en)} (${t.g})" />
+                <input type="number" min="1" max="5000" step="1" class="input u-s28" data-rcp-g="${idx}" value="${it.grams}" aria-label="${esc(isRu ? it.ru : it.en)} (${t.g})" />
                 <span class="small muted">${t.g}</span>
                 <button type="button" class="food-del-btn" data-rcp-del="${idx}" aria-label="${esc(t.delete)}">×</button>
               </div>`).join('')}
           </div>
-          <div class="grid-2" style="margin-bottom:10px;">
-            <div class="form-row" style="margin:0;"><label>${esc(t.rcpCookedWeight)}</label><input type="number" min="10" step="5" class="input" id="rcp-cooked" value="${esc(draft.rcpCookedG)}" placeholder="${rm.rawGrams || 250}" /></div>
-            <div class="form-row" style="margin:0;"><label>${esc(t.rcpServings)}</label><input type="number" min="1" max="20" step="1" class="input" id="rcp-servings" value="${esc(draft.rcpServings)}" /></div>
+          <div class="grid-2 u-s29">
+            <div class="form-row u-s13"><label for="rcp-cooked">${esc(t.rcpCookedWeight)}</label><input type="number" min="10" step="5" class="input" id="rcp-cooked" value="${esc(draft.rcpCookedG)}" placeholder="${rm.rawGrams || 250}" /></div>
+            <div class="form-row u-s13"><label for="rcp-servings">${esc(t.rcpServings)}</label><input type="number" min="1" max="20" step="1" class="input" id="rcp-servings" value="${esc(draft.rcpServings)}" /></div>
           </div>
-          <div class="sub-card small" id="rcp-summary" style="margin-bottom:12px;">
+          <div class="sub-card small u-s30" id="rcp-summary">
             <div class="row-between"><span>${esc(t.rcpTotalLabel)} (${rm.finalGrams} ${t.g}):</span><b>${rm.total.kcal} ${t.kcal} · ${t.pShort} ${rm.total.p}${t.g}</b></div>
-            <div class="row-between muted" style="margin-top:4px;"><span>100 ${t.g}:</span><span>${rm.per100.kcal} ${t.kcal} · ${t.pShort}:${rm.per100.p} ${t.fShort}:${rm.per100.f} ${t.cShort}:${rm.per100.c}</span></div>
-            ${oneSrvG > 0 ? `<div class="muted" style="margin-top:4px;">1 ${isRu ? 'порция' : 'serving'} ≈ ${oneSrvG} ${t.g} (${Math.round(rm.total.kcal / srv)} ${t.kcal})</div>` : ''}
+            <div class="row-between muted u-s31"><span>100 ${t.g}:</span><span>${rm.per100.kcal} ${t.kcal} · ${t.pShort}:${rm.per100.p} ${t.fShort}:${rm.per100.f} ${t.cShort}:${rm.per100.c}</span></div>
+            ${oneSrvG > 0 ? `<div class="muted u-s31">1 ${isRu ? 'порция' : 'serving'} ≈ ${oneSrvG} ${t.g} (${Math.round(rm.total.kcal / srv)} ${t.kcal})</div>` : ''}
           </div>`;
       } else {
         bodyFields = `
           ${cMode === 'dish'
-            ? `<div class="grid-2"><div class="form-row"><label>${esc(t.portionName)}</label><input class="input" id="cf-pname" value="${esc(draft.pname)}" /></div><div class="form-row"><label>${esc(t.portionGrams)}</label><input type="number" class="input" id="cf-pgrams" value="${esc(draft.pgrams)}" /></div></div>`
-            : `<div class="form-row"><label>${esc(t.customUnitLabel)}</label><input type="number" step="0.5" min="1" class="input" id="cf-unit-g" value="${esc(draft.unitG)}" placeholder="${esc(t.customUnitPh)}" /></div>`}
-          <div class="small muted semibold" style="margin-bottom:8px;">${esc(cMode==='dish'?t.macrosPerPortion:t.macrosPer100)}</div>
+            ? `<div class="grid-2"><div class="form-row"><label for="cf-pname">${esc(t.portionName)}</label><input class="input" id="cf-pname" value="${esc(draft.pname)}" /></div><div class="form-row"><label for="cf-pgrams">${esc(t.portionGrams)}</label><input type="number" class="input" id="cf-pgrams" value="${esc(draft.pgrams)}" /></div></div>`
+            : `<div class="form-row"><label for="cf-unit-g">${esc(t.customUnitLabel)}</label><input type="number" step="0.5" min="1" class="input" id="cf-unit-g" value="${esc(draft.unitG)}" placeholder="${esc(t.customUnitPh)}" /></div>`}
+          <div class="small muted semibold u-s17">${esc(cMode==='dish'?t.macrosPerPortion:t.macrosPer100)}</div>
           <div class="grid-2">
-            <div class="form-row"><label>${esc(t.kcal)}</label><input type="number" step="0.1" class="input" id="cf-kcal" value="${esc(draft.kcal)}" /></div>
-            <div class="form-row"><label>${esc(t.proteinPriority)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-p" value="${esc(draft.p)}" /></div>
-            <div class="form-row"><label>${esc(t.fats)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-f" value="${esc(draft.f)}" /></div>
-            <div class="form-row"><label>${esc(t.carbs)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-c" value="${esc(draft.c)}" /></div>
+            <div class="form-row"><label for="cf-kcal">${esc(t.kcal)}</label><input type="number" step="0.1" class="input" id="cf-kcal" value="${esc(draft.kcal)}" /></div>
+            <div class="form-row"><label for="cf-p">${esc(t.proteinPriority)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-p" value="${esc(draft.p)}" /></div>
+            <div class="form-row"><label for="cf-f">${esc(t.fats)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-f" value="${esc(draft.f)}" /></div>
+            <div class="form-row"><label for="cf-c">${esc(t.carbs)} (${t.g})</label><input type="number" step="0.1" class="input" id="cf-c" value="${esc(draft.c)}" /></div>
           </div>`;
       }
       A.openModal(`
-        <div class="modal-head"><div style="display:flex;align-items:center;gap:8px;min-width:0;">${onBack ? `<button type="button" class="btn btn-icon" id="cf-back" aria-label="${esc(t.obBack)}">←</button>` : ''}<div class="bold" style="font-size:16px;">${esc(t.customTitle)}</div></div><button type="button" class="btn btn-icon" id="cf-x" aria-label="${esc(t.cancel)}">×</button></div>
+        <div class="modal-head"><div class="u-s15">${onBack ? `<button type="button" class="btn btn-icon" id="cf-back" aria-label="${esc(t.obBack)}">←</button>` : ''}<div class="bold u-s32">${esc(t.customTitle)}</div></div><button type="button" class="btn btn-icon" id="cf-x" aria-label="${esc(t.cancel)}">×</button></div>
         <div class="modal-body">
-          <div class="${(isEdit && !isRecipeEdit) ? 'grid-2' : 'grid-3'}" style="margin-bottom:12px;">
-            <button type="button" class="chip ${cMode==='exact'?'active':''}" id="cf-m-exact" style="justify-content:center;">${esc(t.customModeExact)}</button>
-            <button type="button" class="chip ${cMode==='dish'?'active':''}" id="cf-m-dish" style="justify-content:center;">${esc(t.customModeDish)}</button>
-            ${(isEdit && !isRecipeEdit) ? '' : `<button type="button" class="chip ${cMode==='recipe'?'active':''}" id="cf-m-recipe" style="justify-content:center;">${esc(t.customModeRecipe)}</button>`}
+          <div class="${(isEdit && !isRecipeEdit) ? 'grid-2' : 'grid-3'} u-s30">
+            <button type="button" class="chip ${cMode==='exact'?'active':''} u-s33" id="cf-m-exact">${esc(t.customModeExact)}</button>
+            <button type="button" class="chip ${cMode==='dish'?'active':''} u-s33" id="cf-m-dish">${esc(t.customModeDish)}</button>
+            ${(isEdit && !isRecipeEdit) ? '' : `<button type="button" class="chip ${cMode==='recipe'?'active':''} u-s33" id="cf-m-recipe">${esc(t.customModeRecipe)}</button>`}
           </div>
           ${isRu ? fieldRu + fieldEn : fieldEn + fieldRu}
           ${bodyFields}
-          <button class="btn btn-ink" id="cf-save" style="width:100%;margin-top:6px;">${esc(t.saveFull)}</button>
+          <button class="btn btn-ink u-s5" id="cf-save">${esc(t.saveFull)}</button>
         </div>`, false);
 
       document.getElementById('cf-x').onclick = A.closeModal;
@@ -727,8 +746,10 @@
           const matchFn = compileFoodQuery(q);
           const hits = allFoodsCache
             .filter(f => !matchFn || matchFn(f))
-            .sort((a, b) => scoreFoodMatch(b, q, A.state.lang, false, -1) - scoreFoodMatch(a, q, A.state.lang, false, -1))
-            .slice(0, 8);
+            .map(f => ({ f, s: scoreFoodMatch(f, q, A.state.lang, false, -1) }))
+            .sort((a, b) => b.s - a.s)
+            .slice(0, 12)
+            .map(x => x.f);
           resBox.innerHTML = hits.map(f => {
             const defU = (f.mode === 'exact' && Array.isArray(f.units) && f.units.length) ? f.units[0] : null;
             const defG = defU ? Math.max(1, Math.round(defU.g)) : 100;
@@ -755,12 +776,28 @@
         document.querySelectorAll('[data-rcp-del]').forEach(btn => {
           btn.onclick = () => { saveDraft(); draft.rcpItems.splice(Number(btn.getAttribute('data-rcp-del')), 1); renderCustom(); };
         });
+        const refreshRcpSummaryLive = () => {
+          const sumEl = document.getElementById('rcp-summary');
+          if (!sumEl) return;
+          const ckInput = document.getElementById('rcp-cooked');
+          const svInput = document.getElementById('rcp-servings');
+          const rm = computeRecipeMacros(draft.rcpItems, ckInput ? ckInput.value : draft.rcpCookedG);
+          const srv = Math.max(1, Math.round(clamp(finiteOr(svInput ? svInput.value : draft.rcpServings, 1), 1, 20)));
+          const oneSrvG = rm.finalGrams > 0 ? Math.max(1, Math.round(rm.finalGrams / srv)) : 0;
+          sumEl.innerHTML = `
+            <div class="row-between"><span>${esc(t.rcpTotalLabel)} (${rm.finalGrams} ${t.g}):</span><b>${rm.total.kcal} ${t.kcal} · ${t.pShort} ${rm.total.p}${t.g}</b></div>
+            <div class="row-between muted u-s31"><span>100 ${t.g}:</span><span>${rm.per100.kcal} ${t.kcal} · ${t.pShort}:${rm.per100.p} ${t.fShort}:${rm.per100.f} ${t.cShort}:${rm.per100.c}</span></div>
+            ${oneSrvG > 0 ? `<div class="muted u-s31">1 ${isRu ? 'порция' : 'serving'} ≈ ${oneSrvG} ${t.g} (${Math.round(rm.total.kcal / srv)} ${t.kcal})</div>` : ''}`;
+        };
         document.querySelectorAll('[data-rcp-g]').forEach(inp => {
           inp.oninput = () => {
             const idx = Number(inp.getAttribute('data-rcp-g'));
             const parsed = parseNum(inp.value);
-            if (draft.rcpItems[idx] && Number.isFinite(parsed) && parsed > 0) {
-              draft.rcpItems[idx].grams = Math.min(5000, Math.max(1, Math.round(parsed)));
+            if (draft.rcpItems[idx]) {
+              if (Number.isFinite(parsed) && parsed > 0) {
+                draft.rcpItems[idx].grams = Math.min(5000, Math.max(1, Math.round(parsed)));
+              }
+              refreshRcpSummaryLive();
             }
           };
           inp.onchange = () => { saveDraft(); renderCustom(); };
@@ -770,7 +807,9 @@
         if (svEl) svEl.onchange = () => { saveDraft(); renderCustom(); };
       }
 
+      let cfSaving = false;
       document.getElementById('cf-save').onclick = () => {
+        if (cfSaving) return;
         saveDraft();
         const ru = draft.ru.trim(), en = draft.en.trim();
         let entry = null;
@@ -782,27 +821,39 @@
           const oneSrvG = Math.max(1, Math.round(rm.finalGrams / srv));
           const portions = [{ ru: `1 порция (~${oneSrvG}г)`, en: `1 serving (~${oneSrvG}g)`, g: oneSrvG }];
           if (srv > 1) portions.push({ ru: `Весь рецепт (~${rm.finalGrams}г)`, en: `Whole recipe (~${rm.finalGrams}g)`, g: rm.finalGrams });
+          const dishCats = t.catsDish || {};
+          const prevDishCat = (isEdit && existingFood.cat)
+            ? ((existingFood.mode === 'dish' || (Object.prototype.hasOwnProperty.call(dishCats, existingFood.cat) && existingFood.cat !== 'all')) ? existingFood.cat : 'main')
+            : 'main';
           entry = {
             id: isEdit ? existingFood.id : ('custom_' + uid()),
-            cat: (isEdit && existingFood.cat) ? existingFood.cat : 'main',
+            cat: prevDishCat,
             mode: 'dish',
             ru: ru || en || (isRu ? 'Мой рецепт' : 'My recipe'),
             en: en || ru || 'My recipe',
             kcal: rm.per100.kcal, p: rm.per100.p, f: rm.per100.f, c: rm.per100.c,
             portions,
-            ingredients: draft.rcpItems.map(x => ({
-              id: x.id, ru: x.ru, en: x.en, grams: x.grams,
-              kcal100: x.kcal100, p100: x.p100, f100: x.f100, c100: x.c100
-            }))
+            ingredients: draft.rcpItems.map(x => {
+              const ingObj = { id: x.id, ru: x.ru, en: x.en, grams: x.grams };
+              if (!x.missingRef) {
+                ingObj.kcal100 = x.kcal100; ingObj.p100 = x.p100; ingObj.f100 = x.f100; ingObj.c100 = x.c100;
+              }
+              return ingObj;
+            })
           };
         } else {
           const kcal = clamp(finiteOr(draft.kcal, 0), 0, 10000);
           const p = clamp(finiteOr(draft.p, 0), 0, 2000);
           const f = clamp(finiteOr(draft.f, 0), 0, 2000);
           const c = clamp(finiteOr(draft.c, 0), 0, 2000);
+          const targetCats = cMode === 'dish' ? (t.catsDish || {}) : (t.catsExact || {});
+          const fallbackCat = cMode === 'dish' ? 'main' : 'extras';
+          const resolvedCat = (isEdit && existingFood.cat)
+            ? ((existingFood.mode === cMode || (Object.prototype.hasOwnProperty.call(targetCats, existingFood.cat) && existingFood.cat !== 'all')) ? existingFood.cat : fallbackCat)
+            : fallbackCat;
           entry = {
             id: isEdit ? existingFood.id : ('custom_' + uid()),
-            cat: (isEdit && existingFood.cat) ? existingFood.cat : (cMode === 'dish' ? 'main' : 'extras'),
+            cat: resolvedCat,
             mode: cMode,
             ru: ru || en || (isRu ? 'Свой продукт' : 'Custom food'), en: en || ru || 'Custom food',
             kcal: Math.round(clamp(kcal, 0, MAX_KCAL_PER_100G)),
@@ -838,8 +889,10 @@
           if (eIdx >= 0) A.state.customFoods[eIdx] = entry;
           else A.state.customFoods.unshift(entry);
         } else {
+          if (A.state.customFoods.length >= (A.Core.MAX_CUSTOM_FOODS || 1000)) { A.showToast(isRu ? 'Достигнут лимит своих продуктов (1000)' : 'Custom foods limit reached (1000)'); return; }
           A.state.customFoods.unshift(entry);
         }
+        cfSaving = true;
         A.saveState(); A.closeModal(); if (onCreated) onCreated(entry);
       };
     };

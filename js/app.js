@@ -1,4 +1,4 @@
-// Check Save v1.2.1 — Application Bootstrap & Coordinator
+// Check Save v1.2.6 — Application Bootstrap & Coordinator
 (function () {
   'use strict';
 
@@ -29,10 +29,15 @@
     computeWeightPace, computeRecipeMacros
   } = Core;
 
+  const safeGetGlobal = name => {
+    try { return typeof globalThis !== 'undefined' && globalThis[name] ? globalThis[name] : null; }
+    catch { return null; }
+  };
+
   const storage = StorageMod.createStorage({
     core: Core,
-    localStorage: typeof localStorage !== 'undefined' ? localStorage : null,
-    indexedDB: typeof indexedDB !== 'undefined' ? indexedDB : null,
+    localStorage: safeGetGlobal('localStorage'),
+    indexedDB: safeGetGlobal('indexedDB'),
     navigator: typeof navigator !== 'undefined' ? navigator : null,
     getCapacitor: () => (typeof window !== 'undefined' ? window.Capacitor : null),
     logger: console
@@ -42,7 +47,7 @@
     const d = new Date();
     return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   };
-  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const uid = () => (typeof Core.makeUid === 'function' ? Core.makeUid() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 7)));
 
   function detectDefaultLang() {
     try {
@@ -135,6 +140,7 @@
     resetInMemoryState: () => {
       A.state = defaultState();
       A.photos = {};
+      if (typeof A.hideToast === 'function') A.hideToast();
     },
     compressImageFile: file => Photos.compressImageFile(file, MAX_PHOTO_DATA_URL_BYTES, storage.logWarn),
     launchConfetti: Photos.launchConfetti,
@@ -218,7 +224,8 @@
     const t = A.T();
     const activeName = A.state.activeTab === 'today' ? t.navToday : (A.state.activeTab === 'calendar' ? t.navCalendar : t.navProgress);
     document.getElementById('hdr-title').textContent = activeName;
-    document.getElementById('hdr-status').textContent = t.hdrSubDefault;
+    const hdrStatusEl = document.getElementById('hdr-status');
+    hdrStatusEl.innerHTML = '<span class="status-dot"></span>' + esc(t.hdrSubDefault);
     document.documentElement.lang = A.state.lang === 'en' ? 'en' : 'ru';
     const langBtn = document.getElementById('hdr-lang-btn');
     langBtn.textContent = A.state.lang.toUpperCase();
@@ -229,25 +236,26 @@
     themeBtn.title = t.themeLabel;
     themeBtn.setAttribute('aria-label', `${t.themeLabel}: ${A.state.theme === 'dark' ? t.themeLight : t.themeDark}`);
     const saveBtn = document.getElementById('hdr-save-btn');
-    saveBtn.innerHTML = ICONS.save(14);
+    saveBtn.innerHTML = ICONS.shield(15);
     saveBtn.title = t.save;
     saveBtn.setAttribute('aria-label', t.saveFull);
 
     const nav = document.getElementById('bottom-nav');
     nav.innerHTML = `
-      <button class="nav-btn ${A.state.activeTab==='today'?'active':''}" data-nav="today"><span class="nav-inner">${ICONS.today(19)}<span>${esc(t.navToday)}</span></span></button>
-      <button class="nav-btn ${A.state.activeTab==='calendar'?'active':''}" data-nav="calendar"><span class="nav-inner">${ICONS.calendar(19)}<span>${esc(t.navCalendar)}</span></span></button>
-      <button class="nav-btn ${A.state.activeTab==='progress'?'active':''}" data-nav="progress"><span class="nav-inner">${ICONS.progress(19)}<span>${esc(t.navProgress)}</span></span></button>`;
+      <button class="nav-btn ${A.state.activeTab==='today'?'active':''}" data-nav="today"${A.state.activeTab==='today'?' aria-current="page"':''}><span class="nav-inner">${ICONS.today(19)}<span>${esc(t.navToday)}</span></span></button>
+      <button class="nav-btn ${A.state.activeTab==='calendar'?'active':''}" data-nav="calendar"${A.state.activeTab==='calendar'?' aria-current="page"':''}><span class="nav-inner">${ICONS.calendar(19)}<span>${esc(t.navCalendar)}</span></span></button>
+      <button class="nav-btn ${A.state.activeTab==='progress'?'active':''}" data-nav="progress"${A.state.activeTab==='progress'?' aria-current="page"':''}><span class="nav-inner">${ICONS.progress(19)}<span>${esc(t.navProgress)}</span></span></button>`;
     nav.querySelectorAll('[data-nav]').forEach(btn => {
       btn.onclick = () => {
         const nextTab = btn.getAttribute('data-nav');
+        const mainScroll = document.querySelector('.main-scroll');
         if (nextTab === A.state.activeTab) {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (mainScroll && typeof mainScroll.scrollTo === 'function') mainScroll.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
         A.state.activeTab = nextTab;
         renderAll();
-        window.scrollTo(0, 0);
+        if (mainScroll) mainScroll.scrollTop = 0;
       };
     });
 
@@ -272,13 +280,20 @@
     const logoEl = document.getElementById('intro-logo');
     logoEl.innerHTML = '<div class="intro-mark-shine"></div>' +
       '<svg width="52" height="52" viewBox="0 0 24 24" fill="none">' +
-      '<circle class="mark-ring" cx="12" cy="12" r="9.4" stroke="#FFFFFF" stroke-width="1.65" stroke-opacity="0.72"/>' +
-      '<path class="mark-tick" d="M8.1 12.25 10.9 15.05 16.05 9.15" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle class="intro-svg-ring" cx="12" cy="12" r="9.4" stroke="#FFFFFF" stroke-width="1.65" stroke-opacity="0.72"/>' +
+      '<path class="intro-svg-check" d="M8.1 12.25 10.9 15.05 16.05 9.15" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' +
       '</svg>';
     document.getElementById('intro-title').textContent = t.appTitle;
     document.getElementById('intro-tagline').textContent = t.tagline;
     const skipBtn = document.getElementById('intro-skip-btn');
-    skipBtn.textContent = t.skipIntro;
+    skipBtn.textContent = t.skip || 'Skip';
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      intro.classList.add('hidden');
+      onIntroDone();
+      return;
+    }
+    intro.classList.add('intro-go');
     let done = false;
     let tExit = null;
     let tHide = null;
@@ -287,14 +302,14 @@
       done = true;
       clearTimeout(tExit);
       clearTimeout(tHide);
-      intro.classList.add('is-exiting');
+      intro.classList.add('launching');
       tHide = setTimeout(() => {
         intro.classList.add('hidden');
         onIntroDone();
-      }, 280);
+      }, 420);
     };
     skipBtn.onclick = finish;
-    tExit = setTimeout(finish, 1850);
+    tExit = setTimeout(finish, 1450);
   }
 
   function initCapacitorBackButton() {
@@ -311,6 +326,7 @@
         if (obOverlay && !obOverlay.classList.contains('hidden')) {
           const obBack = document.getElementById('ob-back');
           if (obBack) obBack.click();
+          else cap.Plugins.App.exitApp();
           return;
         }
         if (A.state.activeTab !== 'today') {
@@ -378,9 +394,12 @@
     let introDone;
     const introFinished = new Promise(resolve => { introDone = resolve; });
     playIntro(introDone);
-    const loaded = await storage.loadAllData(defaultState());
+    const loaded = await storage.loadAllData(defaultState(), A.getReservedFoodIds());
     A.state = loaded.state;
     A.photos = loaded.photos;
+    if (typeof storage.cleanupCacheBackups === 'function') {
+      storage.cleanupCacheBackups(86400000).catch(err => storage.logWarn('bootCleanupCache', err));
+    }
     let recovered = null;
     if (!A.state.onboarded) recovered = await storage.tryReadNativeRecovery();
     applyTheme();

@@ -1,5 +1,5 @@
-// Check Save v1.2.1 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
-const CACHE_NAME = 'check-save-v1.2.1';
+// Check Save v1.2.6 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
+const CACHE_NAME = 'check-save-v1.2.6';
 const ASSETS = [
   './',
   './index.html',
@@ -26,17 +26,23 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', event => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', event => {
+  if (event && event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('check-save-') && k !== CACHE_NAME).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -48,24 +54,28 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
-    // 4s timeout prevents hanging on flaky 2G / captive-portal Wi-Fi.
-    // Do NOT overwrite cached index.html inside an active versioned CACHE_NAME
-    // to prevent split-brain mismatches with precached JS/CSS assets.
-    event.respondWith((() => {
-      const hasAbort = typeof AbortController !== 'undefined';
-      const ctrl = hasAbort ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
-      return fetch(req, ctrl ? { signal: ctrl.signal } : undefined)
-        .then(res => {
-          if (timer) clearTimeout(timer);
-          if (res && res.ok) return res;
-          return caches.match('./index.html').then(c => c || caches.match('./') || res);
+    // Serve index.html strictly from the active versioned CACHE_NAME first:
+    // eliminates HTML-vs-JS split-brain during upgrades and resists captive portals.
+    event.respondWith(
+      caches.open(CACHE_NAME).then(cache =>
+        cache.match('./index.html').then(cachedHtml => {
+          if (cachedHtml) return cachedHtml;
+          const hasAbort = typeof AbortController !== 'undefined';
+          const ctrl = hasAbort ? new AbortController() : null;
+          const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+          return fetch(req, ctrl ? { signal: ctrl.signal } : undefined)
+            .then(res => {
+              if (timer) clearTimeout(timer);
+              if (res && res.ok && !res.redirected) return res;
+              return cache.match('./') || res;
+            })
+            .catch(() => {
+              if (timer) clearTimeout(timer);
+              return cache.match('./') || new Response('', { status: 503, statusText: 'Offline' });
+            });
         })
-        .catch(() => {
-          if (timer) clearTimeout(timer);
-          return caches.match('./index.html').then(c => c || caches.match('./'));
-        });
-    })());
+      )
+    );
     return;
   }
 
@@ -74,7 +84,9 @@ self.addEventListener('fetch', event => {
       if (cached) return cached;
       return fetch(req)
         .then(res => {
-          if (res && res.ok && res.type === 'basic') {
+          const ctype = (res && res.headers && res.headers.get('content-type')) || '';
+          const isStaticAsset = /\.(js|css|woff2|png|jpg|jpeg|svg|webmanifest)$/i.test(url.pathname);
+          if (res && res.ok && res.type === 'basic' && !res.redirected && !(isStaticAsset && /text\/html/i.test(ctype))) {
             const clone = res.clone();
             caches.open(CACHE_NAME)
               .then(c => c.put(req, clone))
