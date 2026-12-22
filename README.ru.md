@@ -88,6 +88,18 @@ npm run check
 ```
 В релизы добавлен `SHA256SUMS.txt` вместе с SLSA-аттестацией.
 
+---
+
+## Benchmark / Open Dataset
+
+База продуктов Check Save (**1 210** продуктов и **515** бытовых мер) также выпущена как открытый русскоязычный LLM-бенчмарк (**803** eval-кейса, Croissant 1.0, лицензия MIT). Автор: **Кузьмин Вячеслав Сергеевич (slavasayver)**.
+
+- **Hugging Face:** [slavasayver/checksave-ru-nutrition-bench](https://huggingface.co/datasets/slavasayver/checksave-ru-nutrition-bench)
+- **GitHub:** [slavasayver/checksave-ru-nutrition-bench](https://github.com/slavasayver/checksave-ru-nutrition-bench)
+- **Zenodo DOI:** [10.5281/zenodo.25530785](https://doi.org/10.5281/zenodo.25530785)
+
+---
+
 ## Правовая информация
 - **Лицензия:** [MIT License](LICENSE)
 - **Политика конфиденциальности:** [PRIVACY.md](PRIVACY.md) (данные не собираются)
