@@ -85,8 +85,10 @@
 
   html {
     margin: 0; padding: 0;
+    height: 100%;
     background: var(--bg);
     -webkit-text-size-adjust: 100%;
+    overflow: hidden;
     touch-action: pan-y;
   }
 
@@ -98,7 +100,7 @@
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     overscroll-behavior-y: contain;
-    overflow-x: clip;
+    overflow: hidden;
     min-height: 100vh; min-height: 100dvh;
     touch-action: pan-y;
     transition: background-color 0.2s var(--ease), color 0.2s var(--ease);
@@ -238,10 +240,15 @@
   }
 
   /* App Shell */
-  #app-shell { width: 100%; max-width: 520px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; position: relative; overflow-x: clip; }
+  #app-shell {
+    width: 100%; max-width: 520px; margin: 0 auto;
+    height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column;
+    position: relative; overflow: hidden;
+  }
 
   .app-header {
-    position: sticky; top: 0; z-index: 30;
+    position: sticky; top: 0; z-index: 30; flex-shrink: 0;
     background: var(--bg);
     padding: 12px calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left)); padding-top: calc(12px + var(--safe-top));
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -262,7 +269,15 @@
   }
   .hdr-btn:active { transform: scale(0.94); }
 
-  .main-scroll { flex: 1; padding: 6px calc(16px + var(--safe-right)) 104px calc(16px + var(--safe-left)); padding-bottom: calc(104px + var(--safe-bottom)); }
+  .main-scroll {
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; overflow-x: clip;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    touch-action: pan-y;
+    padding: 6px calc(16px + var(--safe-right)) 104px calc(16px + var(--safe-left));
+    padding-bottom: calc(104px + var(--safe-bottom));
+  }
 
   /* 2026 Floating Frosted Pill Navigation with Soft Bottom Edge Dissolve */
   .bottom-nav-wrap {

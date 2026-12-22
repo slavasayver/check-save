@@ -1,0 +1,262 @@
+'use strict';
+
+const { test, expect } = require('@playwright/test');
+
+const IFRAME_SIZES = [
+  { label: '640x480', width: 640, height: 480 },
+  { label: '1280x720', width: 1280, height: 720 }
+];
+
+async function seedAppState(page) {
+  await page.evaluate(() => {
+    const pad = n => String(n).padStart(2, '0');
+    const now = new Date();
+    const iso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const db = Array.isArray(window.FOOD_DB) ? window.FOOD_DB : [];
+    const pick = id => db.find(f => f.id === id) || db[0];
+    const ids = ['egg_boiled', 'chicken_breast_grilled', 'buckwheat_boiled', 'apple', 'greek_yogurt_2'];
+    const times = { breakfast: '08:15', lunch: '13:05', snacks: '16:40', dinner: '19:20' };
+    const counts = { breakfast: 4, lunch: 4, snacks: 4, dinner: 2 };
+    const items = [];
+    Object.keys(counts).forEach((meal, mi) => {
+      for (let i = 0; i < counts[meal]; i++) {
+        const f = pick(ids[(mi + i) % ids.length]);
+        items.push({
+          uid: `iframe_${meal}_${i}`,
+          foodId: f.id,
+          meal,
+          grams: 120 + i * 25,
+          time: times[meal],
+          portionLabel: '',
+          portionRu: '',
+          portionEn: '',
+          ru: f.ru,
+          en: f.en,
+          kcal100: f.kcal,
+          p100: f.p,
+          f100: f.f,
+          c100: f.c
+        });
+      }
+    });
+    const profile = {
+      sex: 'M',
+      age: 28,
+      height: 178,
+      startWeight: 85.0,
+      currentWeight: 77.6,
+      targetWeight: 75.0,
+      startDate: iso,
+      pal: 1.55,
+      deficitPct: 20,
+      proteinPerKg: 1.8,
+      useTargetForProtein: false
+    };
+    const targets = window.CheckSaveCore.calcTargets(profile);
+    const days = {
+      [iso]: {
+        mealTimes: times,
+        items,
+        targets: { targetKcal: targets.targetKcal, proteinG: targets.proteinG }
+      }
+    };
+    const weights = {};
+    for (let i = 0; i < 14; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12);
+      const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      weights[key] = Math.round((77.6 + i * 0.08) * 100) / 100;
+    }
+    localStorage.setItem('check_save_state_v1', JSON.stringify({
+      version: 1,
+      onboarded: true,
+      lang: 'ru',
+      theme: 'light',
+      activeTab: 'today',
+      calMonth: iso.slice(0, 7),
+      chartScale: '30',
+      lastManualBackupAt: Date.now(),
+      profile,
+      weights,
+      days,
+      customFoods: [],
+      favorites: [],
+      recent: [],
+      prompts: { startDismissed: true, midDismissed: true, finalDismissed: true }
+    }));
+  });
+}
+
+async function openAppInIframe(page, size) {
+  await page.setViewportSize({ width: size.width, height: size.height });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await seedAppState(page);
+  const appUrl = new URL('/', page.url()).href;
+  await page.setContent(`<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>html, body { margin: 0; height: 100%; overflow: hidden; } iframe { display: block; border: 0; }</style>
+</head>
+<body><iframe id="app-frame" src="${appUrl}" width="${size.width}" height="${size.height}" scrolling="no"></iframe></body>
+</html>`, { waitUntil: 'load' });
+  await expect.poll(() => page.frames().length).toBeGreaterThanOrEqual(2);
+  const frame = page.frames().find(f => f !== page.mainFrame());
+  if (!frame) throw new Error('iframe frame not found');
+  await frame.waitForSelector('#app-shell', { state: 'visible' });
+  await frame.waitForSelector('#tab-today .food-row');
+  return frame;
+}
+
+async function mainScrollMetrics(frame) {
+  return frame.evaluate(() => {
+    const el = document.querySelector('.main-scroll');
+    const cs = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    const navRect = document.querySelector('.bottom-nav-wrap').getBoundingClientRect();
+    return {
+      scrollTop: el.scrollTop,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      maxScrollTop: el.scrollHeight - el.clientHeight,
+      scrollbarWidth: cs.scrollbarWidth,
+      overflowY: cs.overflowY,
+      rectTop: rect.top,
+      rectBottom: rect.bottom,
+      navTop: navRect.top,
+      navBottom: navRect.bottom,
+      docScrollHeight: document.documentElement.scrollHeight,
+      docScrollTop: document.scrollingElement ? document.scrollingElement.scrollTop : 0,
+      innerHeight: window.innerHeight,
+      bodyOverflowY: getComputedStyle(document.body).overflowY
+    };
+  });
+}
+
+async function scrollMainToBottom(page, frame) {
+  const box = await frame.locator('.main-scroll').boundingBox();
+  if (!box) throw new Error('.main-scroll is not visible');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 15; i++) {
+    const atBottom = await frame.evaluate(() => {
+      const el = document.querySelector('.main-scroll');
+      return Boolean(el) && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    });
+    if (atBottom) return;
+    await page.mouse.wheel(0, Math.max(500, Math.round(box.height * 0.9)));
+    await page.waitForTimeout(90);
+  }
+}
+
+async function wheelOver(page, frame, selector, deltaY) {
+  const box = await frame.locator(selector).boundingBox();
+  if (!box) throw new Error(`${selector} is not visible`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, deltaY);
+  await page.waitForTimeout(150);
+}
+
+for (const size of IFRAME_SIZES) {
+  test(`inner scroll with hidden scrollbar works in ${size.label} iframe with scrolling="no"`, async ({ page }) => {
+    const frame = await openAppInIframe(page, size);
+    const iframe = page.locator('#app-frame');
+    await expect(iframe).toHaveAttribute('scrolling', 'no');
+    expect(await iframe.evaluate(el => ({ width: el.clientWidth, height: el.clientHeight }))).toEqual({
+      width: size.width,
+      height: size.height
+    });
+
+    let m = await mainScrollMetrics(frame);
+    expect(m.scrollbarWidth).toBe('none');
+    expect(m.overflowY).toBe('auto');
+    expect(m.bodyOverflowY).toBe('hidden');
+    expect(m.docScrollHeight).toBeLessThanOrEqual(m.innerHeight + 1);
+    expect(m.scrollHeight).toBeGreaterThan(m.clientHeight);
+
+    await scrollMainToBottom(page, frame);
+    m = await mainScrollMetrics(frame);
+    expect(m.scrollTop).toBeGreaterThan(0);
+    expect(m.scrollTop).toBeGreaterThanOrEqual(m.maxScrollTop - 1);
+    expect(m.docScrollTop).toBe(0);
+
+    const dinner = await frame.evaluate(() => {
+      const cards = [...document.querySelectorAll('#tab-today .meal-card')];
+      const card = cards[cards.length - 1];
+      const r = card.getBoundingClientRect();
+      const main = document.querySelector('.main-scroll').getBoundingClientRect();
+      const nav = document.querySelector('.bottom-nav-wrap').getBoundingClientRect();
+      return {
+        text: card.textContent || '',
+        top: r.top,
+        bottom: r.bottom,
+        mainTop: main.top,
+        navTop: nav.top,
+        viewportHeight: window.innerHeight
+      };
+    });
+    expect(dinner.text).toMatch(/Ужин|Dinner/);
+    expect(dinner.top).toBeGreaterThanOrEqual(dinner.mainTop);
+    expect(dinner.bottom).toBeLessThanOrEqual(dinner.navTop + 1);
+    expect(dinner.bottom).toBeLessThanOrEqual(dinner.viewportHeight);
+
+    await frame.locator('[data-nav="calendar"]').click();
+    await frame.waitForSelector('.cal-grid');
+    m = await mainScrollMetrics(frame);
+    expect(m.scrollTop).toBe(0);
+    expect(m.scrollHeight).toBeGreaterThan(m.clientHeight);
+    await scrollMainToBottom(page, frame);
+    m = await mainScrollMetrics(frame);
+    expect(m.scrollTop).toBeGreaterThan(0);
+    expect(m.scrollTop).toBeGreaterThanOrEqual(m.maxScrollTop - 1);
+
+    await frame.locator('[data-nav="progress"]').click();
+    await frame.waitForSelector('#weight-chart-canvas');
+    await frame.waitForTimeout(300);
+    m = await mainScrollMetrics(frame);
+    expect(m.scrollTop).toBe(0);
+    expect(m.scrollHeight).toBeGreaterThan(m.clientHeight);
+    await scrollMainToBottom(page, frame);
+    m = await mainScrollMetrics(frame);
+    expect(m.scrollTop).toBeGreaterThan(0);
+    expect(m.scrollTop).toBeGreaterThanOrEqual(m.maxScrollTop - 1);
+
+    await frame.locator('[data-nav="progress"]').click();
+    await expect.poll(() => frame.evaluate(() => document.querySelector('.main-scroll').scrollTop), { timeout: 5000 }).toBe(0);
+
+    await frame.locator('[data-nav="today"]').click();
+    await frame.waitForSelector('#tab-today .food-row');
+
+    await frame.locator('#tab-today [data-add-meal="breakfast"]').click();
+    await frame.waitForSelector('#pk-body');
+    await page.waitForTimeout(400);
+    const picker = await frame.evaluate(() => {
+      const el = document.getElementById('pk-body');
+      return {
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+        scrollbarWidth: getComputedStyle(el).scrollbarWidth
+      };
+    });
+    expect(picker.scrollHeight).toBeGreaterThan(picker.clientHeight);
+    expect(picker.scrollbarWidth).toBe('none');
+    await wheelOver(page, frame, '#pk-body', 450);
+    await expect.poll(() => frame.evaluate(() => document.getElementById('pk-body').scrollTop)).toBeGreaterThan(0);
+    await frame.locator('#pk-close').click();
+
+    await frame.locator('#tab-today [data-add-meal="breakfast"]').click();
+    await frame.waitForSelector('#pk-list');
+    await frame.locator('#pk-custom-btn').click();
+    await frame.waitForSelector('#cf-ru');
+    await frame.locator('#cf-m-recipe').click();
+    await frame.waitForSelector('#rcp-search');
+    await frame.locator('#rcp-search').fill('egg');
+    await frame.waitForSelector('#rcp-results [data-add-ing]');
+    const recipe = await frame.evaluate(() => {
+      const el = document.getElementById('rcp-results');
+      return { scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
+    });
+    expect(recipe.scrollHeight).toBeGreaterThan(recipe.clientHeight);
+    await wheelOver(page, frame, '#rcp-results', 300);
+    await expect.poll(() => frame.evaluate(() => document.getElementById('rcp-results').scrollTop)).toBeGreaterThan(0);
+  });
+}

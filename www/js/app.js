@@ -248,13 +248,14 @@
     nav.querySelectorAll('[data-nav]').forEach(btn => {
       btn.onclick = () => {
         const nextTab = btn.getAttribute('data-nav');
+        const mainScroll = document.querySelector('.main-scroll');
         if (nextTab === A.state.activeTab) {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (mainScroll && typeof mainScroll.scrollTo === 'function') mainScroll.scrollTo({ top: 0, behavior: 'smooth' });
           return;
         }
         A.state.activeTab = nextTab;
         renderAll();
-        window.scrollTo(0, 0);
+        if (mainScroll) mainScroll.scrollTop = 0;
       };
     });
 
