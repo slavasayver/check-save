@@ -423,7 +423,7 @@
         <div class="stats-grid">
           <div class="stat-box"><div class="small muted">${esc(t.statStart)}</div><div class="stat-num">${startW}<span class="stat-unit">${t.kg}</span></div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statCurrent)}</div><div class="stat-num u-s39">${curW}<span class="stat-unit">${t.kg}</span></div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="stat-num ${(isGainGoal ? lost <= 0 : lost >= 0)?'txt-green':'txt-red'}">${lost>=0?'-':'+'}${Math.abs(lost)}<span class="stat-unit">${t.kg}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="stat-num ${(isGainGoal ? lost <= 0 : lost >= 0)?'txt-green':'txt-red'}">${Math.abs(lost) === 0 ? '' : (lost > 0 ? '-' : '+')}${Math.abs(lost)}<span class="stat-unit">${t.kg}</span></div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statRemain)}</div><div class="stat-num">${remain}<span class="stat-unit">${t.kg}</span></div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statAvgKcal)}</div><div class="stat-num">${fmtInt(fStats.avgKcal)}</div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statAvgProt)}</div><div class="stat-num u-s39">${fStats.avgProt}<span class="stat-unit">${t.g}</span></div></div>
