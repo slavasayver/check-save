@@ -12,7 +12,7 @@
       <div class="modal-head"><div class="bold u-s56">${esc(t.autoRecoverTitle)}</div><button type="button" class="btn btn-icon" id="rec-x" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body u-s46">
         <div class="u-s57">${ICONS.shield(26)}</div>
-        <p class="u-s48">${esc(t.autoRecoverText)}</p>
+        <p class="u-s48">${esc(t.autoRecoverText)}${(A.storage && typeof A.storage.getDiagnostics === 'function' && A.storage.getDiagnostics().photosLoaded === false) ? `<br/><span class="small txt-red">${esc(t.photosNotLoadedWarn)}</span>` : ''}</p>
         <div class="u-s41">
           <button class="btn btn-ink" id="rec-restore">${esc(t.restoreBtn)}</button>
           <button class="btn" id="rec-fresh">${esc(t.startFreshBtn)}</button>
@@ -20,22 +20,53 @@
       </div>`, true, goFresh);
     document.getElementById('rec-x').onclick = () => { A.closeModal(); };
     document.getElementById('rec-fresh').onclick = () => { A.closeModal(); };
-    document.getElementById('rec-restore').onclick = async () => {
-      const prevState = A.state;
+    const recBtn = document.getElementById('rec-restore');
+    let restoring = false;
+    recBtn.onclick = async () => {
+      if (restoring) return;
+      restoring = true;
+      recBtn.disabled = true;
       const prevPhotos = A.photos;
+      const diagPre = (A.storage && typeof A.storage.getDiagnostics === 'function') ? A.storage.getDiagnostics() : {};
+      const hadLoadedPhotos = diagPre.photosLoaded !== false;
       try {
         const nextState = A.mergeState(backupObj.state);
         const nextPhotos = sanitizePhotos(backupObj.photos);
-        await A.storage.idbClear('photos');
-        const recPhotos = Object.values(nextPhotos);
-        for (const p of recPhotos) { const ok = await A.storage.idbPut('photos', p); if (ok === false) throw new Error('idbPut photos failed'); }
-        await A.storage.writeNativePhotosNow(nextPhotos);
+        let nativePhotoWarn = false;
+        if (typeof A.storage.replacePhotosAtomic === 'function') {
+          try {
+            await A.storage.replacePhotosAtomic(nextPhotos, prevPhotos);
+          } catch (phErr) {
+            if (phErr && phErr.code === 'RESET_IN_PROGRESS') { A.closeModal(true); return; }
+            if (phErr && phErr.code === 'NATIVE_PHOTOS_BACKUP_FAILED') nativePhotoWarn = true;
+            else throw phErr;
+          }
+        } else {
+          const cleared = await A.storage.idbClear('photos');
+          if (cleared === false) throw new Error('idbClear photos failed');
+          for (const p of Object.values(nextPhotos)) { const ok = await A.storage.idbPut('photos', p); if (ok === false) throw new Error('idbPut photos failed'); }
+          if (typeof A.storage.writeNativePhotosNow === 'function') {
+            const natRes = await A.storage.writeNativePhotosNow(nextPhotos);
+            if (natRes && !natRes.ok && (!natRes.skipped || natRes.error === 'photos not loaded')) nativePhotoWarn = true;
+          }
+        }
+        const sRes = A.storage.saveState(nextState, true);
+        if (sRes && sRes.skippedReset) { A.closeModal(true); return; }
+        const sIdb = await sRes.idbOkPromise;
+        if (!sRes.lsOk && !sIdb) {
+          if (hadLoadedPhotos && typeof A.storage.replacePhotosAtomic === 'function') {
+            try { await A.storage.replacePhotosAtomic(prevPhotos, nextPhotos); } catch (rbErr) { if (A.logWarn) A.logWarn('recRollback', rbErr); }
+          }
+          throw new Error('recovery state save failed');
+        }
         A.state = nextState;
         A.photos = nextPhotos;
-        A.applyTheme(); A.saveState(true, true); A.closeModal(true); A.renderAll(); A.showToast(t.importOk);
+        A.applyTheme(); A.flashStatusSaved(false); A.closeModal(true); A.renderAll();
+        A.showToast((!sRes.lsOk || !sIdb || nativePhotoWarn) ? t.importPartialWarn : t.importOk, null, (!sRes.lsOk || !sIdb || nativePhotoWarn) ? 5000 : null);
       } catch (err) {
-        A.state = prevState;
-        A.photos = prevPhotos;
+        if (err && err.code === 'RESET_IN_PROGRESS') { A.closeModal(true); return; }
+        restoring = false;
+        recBtn.disabled = false;
         if (A.logWarn) A.logWarn('recRestore', err);
         A.showToast(t.importErr);
       }
@@ -50,7 +81,7 @@
       shell.setAttribute('aria-hidden', 'true');
       if ('inert' in shell) shell.inert = true;
     }
-    let step = 1; const draft = { ...A.state.profile }; let pTargetTouched = false; let defTouched = false; let obUnder18 = draft.age < ADULT_AGE;
+    let step = 1, lastRenderedStep = 0; const draft = { ...A.state.profile }; let pTargetTouched = false; let defTouched = false; let pRateTouched = false; let obUnder18 = draft.age < ADULT_AGE;
 
     const readStep1Age = () => {
       const raw = parseNum(document.getElementById('ob-age').value);
@@ -73,8 +104,8 @@
           <div class="grid-2"><div class="form-row"><label for="ob-age">${esc(t.age)}</label><input type="number" inputmode="numeric" min="${MIN_AGE}" max="120" class="input" id="ob-age" value="${draft.age}" /></div><div class="form-row"><label for="ob-height">${esc(t.height)}</label><input type="number" class="input" inputmode="numeric" id="ob-height" value="${draft.height}" /></div></div>`;
       } else if (step === 2) {
         content = `
-          <div class="grid-2"><div class="form-row"><label for="ob-cw">${esc(t.curWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="ob-cw" value="${draft.currentWeight}" /></div><div class="form-row"><label for="ob-tw">${esc(t.targetWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="ob-tw" value="${draft.targetWeight}" /></div></div>
-          <div class="form-row"><label for="ob-pal">${esc(t.activityLabel)}</label><select class="select" id="ob-pal">${t.palOptions.map(o => `<option value="${o.v}" ${Number(draft.pal)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select><div class="small muted u-s58">${esc(t.activityHint)}</div></div>`;
+          <div class="grid-2"><div class="form-row"><label for="ob-cw">${esc(t.curWeightLabel)}</label><input type="text" inputmode="decimal" class="input" id="ob-cw" value="${draft.currentWeight}" /></div><div class="form-row"><label for="ob-tw">${esc(t.targetWeightLabel)}</label><input type="text" inputmode="decimal" class="input" id="ob-tw" value="${draft.targetWeight}" /></div></div>
+          <div class="form-row"><label for="ob-pal">${esc(t.activityLabel)}</label><select class="select" id="ob-pal">${t.palOptions.map(o => `<option value="${o.v}" ${Number(draft.pal)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}${t.palOptions.some(o => Number(o.v) === Number(draft.pal)) ? '' : `<option value="${draft.pal}" selected>×${draft.pal}</option>`}</select><div class="small muted u-s58">${esc(t.activityHint)}</div></div>`;
       } else if (step === 3) {
         const defSelected = obUnder18 ? 0 : (draft.deficitPct != null ? Number(draft.deficitPct) : 20);
         content = `
@@ -84,7 +115,8 @@
               <span class="small muted semibold">${esc(t.proteinRateLabel)}</span>
               <span class="pill u-s61" id="ob-prate-lbl">${draft.proteinPerKg} ${t.g}/${t.kg}</span>
             </div>
-            <input type="range" class="px-range" min="1.6" max="2.2" step="0.1" value="${draft.proteinPerKg}" id="ob-prate" aria-label="${esc(t.proteinRateLabel)}" />
+            <input type="range" class="px-range" min="0.8" max="2.2" step="0.1" value="${draft.proteinPerKg}" id="ob-prate" aria-label="${esc(t.proteinRateLabel)}" />
+            <div class="small muted u-s31">${esc(t.proteinPresetsHint)}</div>
           </div>
           <label class="toggle-row u-s62"><span class="small semibold u-s63">${esc(t.useTargetWeightProt)} <span class="muted">(${esc(t.bmiLabel)}: ${calc.bmi})</span></span><span class="toggle-switch"><input type="checkbox" id="ob-ptarget" ${draft.useTargetForProtein?'checked':''} /><span class="toggle-track"><span class="toggle-knob"></span></span></span></label>`;
       } else {
@@ -113,13 +145,20 @@
         <div class="modal-body">${content}<div class="u-s71">${step > 1 ? `<button class="btn" id="ob-back">${esc(t.obBack)}</button>` : ''}<button class="btn btn-ink u-s21" id="ob-next">${esc(step < 4 ? t.obNext : t.obFinish)}</button></div></div>`;
 
       if (step === 1) {
-        const keep1 = () => { readStep1Age(); };
+        const keep1 = () => {
+          const aEl = document.getElementById('ob-age');
+          const hEl = document.getElementById('ob-height');
+          const rawA = aEl ? parseNum(aEl.value) : NaN;
+          const rawH = hEl ? parseNum(hEl.value) : NaN;
+          if (Number.isFinite(rawA) && rawA >= MIN_AGE && rawA <= 120) { draft.age = Math.floor(rawA); obUnder18 = draft.age < ADULT_AGE; if (obUnder18) draft.deficitPct = 0; }
+          if (Number.isFinite(rawH) && rawH >= 120 && rawH <= 240) draft.height = Math.round(rawH);
+        };
         document.getElementById('ob-ru').onclick = () => { keep1(); A.state.lang = 'ru'; renderStep(); };
         document.getElementById('ob-en').onclick = () => { keep1(); A.state.lang = 'en'; renderStep(); };
         document.getElementById('ob-sex-m').onclick = () => { keep1(); draft.sex = 'M'; renderStep(); };
         document.getElementById('ob-sex-f').onclick = () => { keep1(); draft.sex = 'F'; renderStep(); };
       }
-      if (step === 3) document.getElementById('ob-prate').oninput = e => { draft.proteinPerKg = Number(e.target.value); document.getElementById('ob-prate-lbl').textContent = `${e.target.value} ${t.g}/${t.kg}`; };
+      if (step === 3) document.getElementById('ob-prate').oninput = e => { pRateTouched = true; draft.proteinPerKg = Number(e.target.value); document.getElementById('ob-prate-lbl').textContent = `${e.target.value} ${t.g}/${t.kg}`; };
       if (step === 3) {
         const ptEl = document.getElementById('ob-ptarget');
         if (ptEl) ptEl.onchange = () => { pTargetTouched = true; };
@@ -137,6 +176,7 @@
           draft.targetWeight = round2(clamp(Number.isFinite(tw) && tw > 0 ? tw : 70, 25, 350));
           draft.pal = clamp(Number.isFinite(pal) && pal > 0 ? pal : 1.55, 1.1, 2.5);
           if (!pTargetTouched) draft.useTargetForProtein = (draft.currentWeight / Math.pow(draft.height / 100, 2)) >= 30;
+          if (!pRateTouched) draft.proteinPerKg = draft.age >= 60 ? 1.2 : 1.8;
           if (!defTouched && !obUnder18) draft.deficitPct = (draft.targetWeight >= draft.currentWeight) ? 0 : 20;
         } else if (step === 3) {
           const defVal = parseNum(document.getElementById('ob-def').value);
@@ -145,6 +185,7 @@
           draft.useTargetForProtein = document.getElementById('ob-ptarget').checked;
         }
       };
+      if (step !== lastRenderedStep) { lastRenderedStep = step; const obTitle = document.getElementById('ob-title'); if (obTitle && typeof obTitle.focus === 'function') { try { obTitle.focus({ preventScroll: true }); } catch { obTitle.focus(); } } }
       const backBtn = document.getElementById('ob-back');
       if (backBtn) backBtn.onclick = () => { saveStepInputs(); step--; renderStep(); };
       document.getElementById('ob-next').onclick = () => {

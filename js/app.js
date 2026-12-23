@@ -1,4 +1,4 @@
-// Check Save v1.2.6 — Application Bootstrap & Coordinator
+// Check Save v1.3.0 — Application Bootstrap & Coordinator
 (function () {
   'use strict';
 
@@ -34,13 +34,25 @@
     catch { return null; }
   };
 
+
+  let lsWarnedOnce = false;
+  let idbWarnedOnce = false;
+  let nativeWarnedOnce = false;
+  let appRef = null;
+
   const storage = StorageMod.createStorage({
     core: Core,
     localStorage: safeGetGlobal('localStorage'),
     indexedDB: safeGetGlobal('indexedDB'),
     navigator: typeof navigator !== 'undefined' ? navigator : null,
     getCapacitor: () => (typeof window !== 'undefined' ? window.Capacitor : null),
-    logger: console
+    logger: console,
+    onNativeError: () => {
+      if (!nativeWarnedOnce && appRef && typeof appRef.showToast === 'function') {
+        nativeWarnedOnce = true;
+        appRef.showToast(appRef.T().nativeBackupWarn || 'Local device backup failed.', null, 4800);
+      }
+    }
   });
 
   const nowTimeStr = () => {
@@ -92,7 +104,6 @@
     };
   }
 
-  let lsWarnedOnce = false;
 
   const A = {
     Core,
@@ -151,20 +162,40 @@
       Core
     }),
     saveState: (silentToast = false, immediateNative = false) => {
-      const { lsOk, idbOkPromise } = storage.saveState(A.state, immediateNative);
+      const saveRes = storage.saveState(A.state, immediateNative);
+      if (saveRes && saveRes.skippedReset) return;
+      const { lsOk, idbOkPromise } = saveRes;
       idbOkPromise.then(idbOk => {
         if (!idbOk) storage.logWarn('idbSaveState', lsOk ? 'IndexedDB write failed (localStorage OK)' : 'Both localStorage and IndexedDB writes failed');
-        if (!lsOk && !idbOk && !lsWarnedOnce) {
+        if (!lsOk && !lsWarnedOnce) {
           lsWarnedOnce = true;
           A.showToast(
+            !idbOk
+              ? (A.state.lang === 'ru'
+                  ? 'Не удалось сохранить данные (недостаточно памяти). Сделайте экспорт JSON.'
+                  : 'Storage quota exceeded. Please export a JSON backup.')
+              : (A.T().lsQuotaWarn || 'localStorage is full. Export JSON backup.'),
+            null,
+            4800
+          );
+        } else if (lsOk && !idbOk && !idbWarnedOnce) {
+          idbWarnedOnce = true;
+          A.showToast(
             A.state.lang === 'ru'
-              ? 'Не удалось сохранить данные (недостаточно памяти). Сделайте экспорт JSON.'
-              : 'Storage quota exceeded. Please export a JSON backup.',
+              ? 'IndexedDB недоступна — данные пишутся только в localStorage. Сделайте экспорт JSON.'
+              : 'IndexedDB unavailable — using localStorage only. Export a JSON backup.',
             null,
             4800
           );
         }
       });
+      if (!nativeWarnedOnce && storage.getDiagnostics) {
+        const d = storage.getDiagnostics();
+        if (d.lastNativeStateError || d.lastNativePhotosError) {
+          nativeWarnedOnce = true;
+          A.showToast(A.T().nativeBackupWarn || 'Local device backup failed.', null, 4800);
+        }
+      }
       A.flashStatusSaved(!silentToast);
     },
     drawWeightChart: () => Charts.drawWeightChart({
@@ -189,6 +220,7 @@
     })
   };
 
+  appRef = A;
   Object.assign(A, Mods.modals(A));
   Object.assign(A, Mods.food(A));
   Object.assign(A, Mods.views(A));
@@ -206,8 +238,13 @@
         storage.logWarn(tag, err);
       }
     };
-    callSafe(cap.Plugins.StatusBar.setOverlaysWebView, { overlay: true }, 'statusBarOverlay');
-    callSafe(cap.Plugins.StatusBar.setBackgroundColor, { color: bg }, 'statusBarBg');
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    const am = ua.match(/Android\s+(\d+)/i);
+    const isAndroid15Plus = am && Number(am[1]) >= 15;
+    if (!isAndroid15Plus) {
+      callSafe(cap.Plugins.StatusBar.setOverlaysWebView, { overlay: true }, 'statusBarOverlay');
+      callSafe(cap.Plugins.StatusBar.setBackgroundColor, { color: bg }, 'statusBarBg');
+    }
     callSafe(cap.Plugins.StatusBar.setStyle, { style: isDark ? 'DARK' : 'LIGHT' }, 'statusBarStyle');
   }
 
@@ -227,10 +264,6 @@
     const hdrStatusEl = document.getElementById('hdr-status');
     hdrStatusEl.innerHTML = '<span class="status-dot"></span>' + esc(t.hdrSubDefault);
     document.documentElement.lang = A.state.lang === 'en' ? 'en' : 'ru';
-    const langBtn = document.getElementById('hdr-lang-btn');
-    langBtn.textContent = A.state.lang.toUpperCase();
-    langBtn.title = t.langLabel;
-    langBtn.setAttribute('aria-label', `${t.langLabel}: ${A.state.lang.toUpperCase()}`);
     const themeBtn = document.getElementById('hdr-theme-btn');
     themeBtn.innerHTML = A.state.theme === 'dark' ? ICONS.sun(15) : ICONS.moon(15);
     themeBtn.title = t.themeLabel;
@@ -306,10 +339,10 @@
       tHide = setTimeout(() => {
         intro.classList.add('hidden');
         onIntroDone();
-      }, 420);
+      }, 220);
     };
     skipBtn.onclick = finish;
-    tExit = setTimeout(finish, 1450);
+    tExit = setTimeout(finish, 360);
   }
 
   function initCapacitorBackButton() {
@@ -344,11 +377,6 @@
   document.getElementById('hdr-theme-btn').onclick = () => {
     A.state.theme = A.state.theme === 'dark' ? 'light' : 'dark';
     applyTheme();
-    A.saveState();
-    renderAll();
-  };
-  document.getElementById('hdr-lang-btn').onclick = () => {
-    A.state.lang = A.state.lang === 'ru' ? 'en' : 'ru';
     A.saveState();
     renderAll();
   };
@@ -414,20 +442,43 @@
     if (!isNativeCap && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       navigator.serviceWorker.register('sw.js')
         .then(reg => {
-          if (reg && typeof reg.addEventListener === 'function') {
+          if (!reg) return;
+          let reloading = false;
+          let ccBound = false;
+          const promptUpdate = worker => {
+            const t = A.T();
+            A.showToast(
+              t.swUpdateMsg || 'App update ready.',
+              () => {
+                const target = reg.waiting || worker;
+                if (!target || target.state === 'activated' || target.state === 'redundant') {
+                  if (!reloading) { reloading = true; location.reload(); }
+                  return;
+                }
+                if (!ccBound && typeof navigator.serviceWorker.addEventListener === 'function') {
+                  ccBound = true;
+                  navigator.serviceWorker.addEventListener('controllerchange', () => {
+                    if (!reloading) { reloading = true; location.reload(); }
+                  }, { once: true });
+                }
+                if (typeof target.postMessage === 'function') {
+                  target.postMessage({ type: 'SKIP_WAITING' });
+                } else if (!reloading) {
+                  reloading = true;
+                  location.reload();
+                }
+              },
+              12000,
+              t.swUpdateBtn || 'Reload'
+            );
+          };
+          if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
+          if (typeof reg.addEventListener === 'function') {
             reg.addEventListener('updatefound', () => {
               const nw = reg.installing;
               if (!nw || typeof nw.addEventListener !== 'function') return;
               nw.addEventListener('statechange', () => {
-                if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-                  A.showToast(
-                    A.state.lang === 'ru'
-                      ? 'Доступно обновление приложения — перезагрузите страницу.'
-                      : 'App update ready — reload to apply.',
-                    null,
-                    4000
-                  );
-                }
+                if (nw.state === 'installed' && navigator.serviceWorker.controller) promptUpdate(nw);
               });
             });
           }

@@ -6,13 +6,13 @@
     const { T, ICONS, esc, safeImageUrl, round2, clamp, todayISO, calcTargets, fmtInt } = A;
 
   let toastTimer = null, statusTimer = null;
-  function showToast(msg, undoCb = null, customMs = null) {
+  function showToast(msg, undoCb = null, customMs = null, actionLabel = null) {
     const el = document.getElementById('toast');
     el.innerHTML = '';
     const span = document.createElement('span'); span.className = 'toast-msg'; span.textContent = msg; el.appendChild(span);
     if (typeof undoCb === 'function') {
       el.classList.add('has-action');
-      const btn = document.createElement('button'); btn.className = 'toast-undo-btn'; btn.textContent = T().undo;
+      const btn = document.createElement('button'); btn.className = 'toast-undo-btn'; btn.textContent = actionLabel || T().undo;
       btn.onclick = () => { el.classList.remove('show', 'has-action'); clearTimeout(toastTimer); undoCb(); };
       el.appendChild(btn);
     } else el.classList.remove('has-action');
@@ -60,28 +60,28 @@
     return [...container.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
       .filter(el => !el.classList || !el.classList.contains('hidden'));
   }
-  function openModal(html, center = false, onClose = null) {
-    const root = document.getElementById('modal-root');
-    const wasHidden = root.classList.contains('hidden');
-    if (wasHidden && document.activeElement && typeof document.activeElement.focus === 'function') {
+  function openModal(html, center = false, onClose = null, preserveFocus = false) {
+    const modalRoot = document.getElementById('modal-root');
+    const wasHidden = modalRoot.classList.contains('hidden');
+    if (wasHidden && !preserveFocus && document.activeElement && typeof document.activeElement.focus === 'function') {
       lastFocusedEl = document.activeElement;
     }
     setShellHidden(true);
     activeModalOnClose = typeof onClose === 'function' ? onClose : null;
-    root.className = 'modal-backdrop' + (center ? ' center' : '');
-    root.innerHTML = `<div class="modal-sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
-    const sheetEl = root.querySelector ? root.querySelector('.modal-sheet') : null;
-    if (wasHidden && sheetEl) {
+    modalRoot.className = 'modal-backdrop' + (center ? ' center' : '');
+    modalRoot.innerHTML = `<div class="modal-sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+    const sheetEl = modalRoot.querySelector ? modalRoot.querySelector('.modal-sheet') : null;
+    if (sheetEl) {
       const focusables = getFocusable(sheetEl);
-      const target = focusables[0] || sheetEl;
+      const target = (center && focusables.length > 1 ? focusables[1] : focusables[0]) || sheetEl;
       if (typeof target.focus === 'function') {
         try { target.focus({ preventScroll: true }); } catch { target.focus(); }
       }
     }
-    root.onclick = e => { if (e.target === root) closeModal(); };
-    root.onkeydown = e => {
+    modalRoot.onclick = e => { if (e.target === modalRoot) closeModal(); };
+    modalRoot.onkeydown = e => {
       if (e.key !== 'Tab') return;
-      const sheet = root.querySelector ? root.querySelector('.modal-sheet') : null;
+      const sheet = modalRoot.querySelector ? modalRoot.querySelector('.modal-sheet') : null;
       const focusables = getFocusable(sheet);
       if (!focusables.length) return;
       const first = focusables[0], last = focusables[focusables.length - 1];
@@ -96,12 +96,12 @@
     activeModalOnClose = null;
     const prevFocus = lastFocusedEl;
     if (!skipOnClose) lastFocusedEl = null;
-    const root = document.getElementById('modal-root');
-    root.classList.add('hidden');
-    root.innerHTML = '';
-    root.onkeydown = null;
+    const modalRoot = document.getElementById('modal-root');
+    modalRoot.classList.add('hidden');
+    modalRoot.innerHTML = '';
+    modalRoot.onkeydown = null;
     if (!skipOnClose && cb) cb();
-    if (root.classList.contains('hidden')) {
+    if (modalRoot.classList.contains('hidden')) {
       setShellHidden(false);
       if (!skipOnClose) lastFocusedEl = null;
       if (!skipOnClose && prevFocus && typeof prevFocus.focus === 'function') {
@@ -117,10 +117,16 @@
       <div class="modal-body">
         <p class="u-s35">${esc(message)}</p>
         <div class="grid-2"><button class="btn" id="cfm-no">${esc(t.cancel)}</button><button class="btn btn-danger" id="cfm-yes">${esc(yesLabel || t.confirmOk)}</button></div>
-      </div>`, true, cancelFn);
+      </div>`, true, cancelFn, true);
     document.getElementById('cfm-x').onclick = () => closeModal();
     document.getElementById('cfm-no').onclick = () => closeModal();
-    document.getElementById('cfm-yes').onclick = () => { closeModal(true); onYes(); };
+    document.getElementById('cfm-yes').onclick = () => {
+      closeModal(true);
+      const clearIfClosed = () => { const mr = document.getElementById('modal-root'); if (mr && mr.classList.contains('hidden')) lastFocusedEl = null; };
+      let res;
+      try { res = onYes(); } finally { if (!(res && typeof res.then === 'function')) clearIfClosed(); }
+      if (res && typeof res.then === 'function') res.then(clearIfClosed, clearIfClosed);
+    };
   }
 
   function openInfoModal(topic) {
@@ -134,22 +140,24 @@
         <div class="sub-card u-s30">
           <div class="row-between"><span>1. Базовый обмен (BMR, Миффлин–Сан-Жеор):</span><b>${fmtInt(tg.bmr)} ккал</b></div>
           <div class="row-between u-s36"><span>2. Общий расход (× PAL ${prof.pal}):</span><b>${fmtInt(tg.tdee)} ккал</b></div>
-          <div class="row-between u-s36"><span>3. ${tg.defPct === 0 ? esc(t.maintLabel) : `Твой дефицит (-${tg.defPct}%)`}:</span><b class="u-s37">${tg.defPct === 0 ? '0' : '−' + fmtInt(tg.deficitKcal)} ккал</b></div>
+          <div class="row-between u-s36"><span>3. ${tg.defPct === 0 ? esc(t.maintLabel) : `Дефицит (−${tg.deficitCapped ? `${tg.effectiveDefPct}%, лимит 600` : `${tg.defPct}%`})`}:</span><b class="u-s37">${tg.defPct === 0 ? '0' : '−' + fmtInt(tg.deficitKcal)} ккал</b></div>
           <div class="row-between u-s38">
             <span class="bold">Итоговая цель на день:</span><b class="u-s37">${fmtInt(tg.targetKcal)} ккал</b>
           </div>
         </div>
-        <p class="small muted u-s13">${tg.isMinor ? esc(t.minorLockHint) : `Дефицит 15–20% (или до 500–600 ккал) позволяет сжигать жир без срывов, потери энергии и замедления обмена. Безопасный минимум защищён на уровне ${prof.sex==='F'?'1 200':'1 500'} ккал.`}</p>
+        ${tg.floorClamped ? `<p class="small u-s102">${esc(t.floorNote)}</p>` : ''}
+        <p class="small muted u-s13">${tg.isMinor ? esc(t.minorLockHint) : `Дефицит 15–20% (или до 500–600 ккал) позволяет сжигать жир без срывов и потери энергии. Безопасный минимум защищён на уровне ${prof.sex==='F'?'1 200':'1 500'} ккал.`}</p>
       ` : `
         <div class="sub-card u-s30">
           <div class="row-between"><span>1. BMR (Mifflin–St Jeor):</span><b>${fmtInt(tg.bmr)} kcal</b></div>
           <div class="row-between u-s36"><span>2. Maintenance TDEE (× ${prof.pal}):</span><b>${fmtInt(tg.tdee)} kcal</b></div>
-          <div class="row-between u-s36"><span>3. ${tg.defPct === 0 ? esc(t.maintLabel) : `Deficit (-${tg.defPct}%)`}:</span><b class="u-s37">${tg.defPct === 0 ? '0' : '−' + fmtInt(tg.deficitKcal)} kcal</b></div>
+          <div class="row-between u-s36"><span>3. ${tg.defPct === 0 ? esc(t.maintLabel) : `Deficit (−${tg.deficitCapped ? `${tg.effectiveDefPct}%, 600 cap` : `${tg.defPct}%`})`}:</span><b class="u-s37">${tg.defPct === 0 ? '0' : '−' + fmtInt(tg.deficitKcal)} kcal</b></div>
           <div class="row-between u-s38">
             <span class="bold">Daily Calorie Target:</span><b class="u-s37">${fmtInt(tg.targetKcal)} kcal</b>
           </div>
         </div>
-        <p class="small muted u-s13">${tg.isMinor ? esc(t.minorLockHint) : `A 15–20% deficit drives steady fat loss while protecting energy and metabolism. Protected floor: ${prof.sex==='F'?'1,200':'1,500'} kcal.`}</p>
+        ${tg.floorClamped ? `<p class="small u-s102">${esc(t.floorNote)}</p>` : ''}
+        <p class="small muted u-s13">${tg.isMinor ? esc(t.minorLockHint) : `A 15–20% deficit (capped at 600 kcal/day) drives steady fat loss while protecting energy. Protected floor: ${prof.sex==='F'?'1,200':'1,500'} kcal.`}</p>
       `;
     } else if (topic === 'protein') {
       title = t.infoProtTitle;
@@ -163,7 +171,7 @@
         </div>
         <p class="small muted u-s13">${tg.isMinor
           ? 'В режиме поддержания (16–17 лет) белок помогает нормальному росту, восстановлению после активности и чувству сытости.'
-          : 'По данным спортивной нутрициологии (ISSN), <b>1.6–2.2 г/кг</b> на дефиците решают сразу 3 задачи: защищают мышцы от сгорания вместе с жиром, дольше держат сытость и тратят до ~25% своих калорий на переваривание.'}</p>
+          : 'Ориентиры: база без тренировок — от <b>0.8 г/кг</b>; людям 60+ и при умеренной активности — <b>1.0–1.2 г/кг</b> (PROT-AGE); при силовых тренировках на дефиците — <b>1.6–2.2 г/кг</b> (ISSN) для сохранения мышц и сытости.'}</p>
       ` : `
         <div class="sub-card u-s30">
           <div class="row-between"><span>Weight basis:</span><b>${tg.pBase} kg ${prof.useTargetForProtein ? '(target)' : '(current)'}</b></div>
@@ -174,7 +182,7 @@
         </div>
         <p class="small muted u-s13">${tg.isMinor
           ? 'In Maintenance mode (ages 16–17), adequate protein supports normal growth, recovery, and satiety.'
-          : 'Per ISSN sports nutrition research, <b>1.6–2.2 g/kg</b> during a calorie deficit preserves lean muscle mass, maximizes fullness, and has the highest thermic effect of food.'}</p>
+          : 'Evidence-based ranges: sedentary baseline <b>0.8 g/kg</b>; older adults (60+) & light activity <b>1.0–1.2 g/kg</b> (PROT-AGE); resistance training in a deficit <b>1.6–2.2 g/kg</b> (ISSN) for lean mass and satiety.'}</p>
       `;
     } else if (topic === 'chart') {
       title = t.infoChartTitle;
@@ -182,7 +190,7 @@
         <p class="u-s40">Утренний вес на весах может скакать на ±0.5–1.5 кг за ночь из-за воды, соли, позднего ужина или тренировок — это <b>не жир</b>.</p>
         <div class="sub-card">
           <div class="u-s11"><b>Тонкая серая линия</b> — точные ежедневные взвешивания.</div>
-          <div><b class="u-s39">Чёткая синяя линия (7д тренд)</b> — скользящее среднее за 7 дней. Если она идёт вниз, ты 100% худеешь, даже если сегодня на весах временный плюс от воды.</div>
+          <div><b class="u-s39">Чёткая синяя линия (7д тренд)</b> — скользящее среднее за 7 дней. Если она идёт вниз, вес уверенно снижается, даже если сегодня на весах временный плюс от воды.</div>
         </div>
       ` : `
         <p class="u-s40">Daily scale weight naturally fluctuates ±0.5–1.5 kg overnight due to water, sodium, carbs, or training — that is <b>not fat</b>.</p>
@@ -193,19 +201,20 @@
       `;
     } else {
       title = t.infoCalTitle;
+      const bounds = A.Core.computeDayBounds({ targetKcal: tg.targetKcal, deficitPct: tg.defPct, minSafe: tg.minSafe, isMinor: tg.isMinor });
       body = isRu ? `
         <div class="sub-card u-s41">
-          <div><b class="u-s37">Зелёный (85%–105%)</b> — ${tg.isMinor ? 'ровное попадание в норму поддержания (TDEE).' : 'идеальное попадание в дефицит без голодания и переедания.'}</div>
-          <div><b class="u-s42">Синий (&lt;85%)</b> — слишком мало калорий (риск срыва или недобора нутриентов).</div>
-          <div><b class="u-s43">Красный (&gt;105%)</b> — превышение дневного лимита.</div>
-          <div><b class="u-s44">Золотая звезда ★</b> — дневная норма по белку выполнена на 100%!</div>
+          <div><b class="u-s37">Зелёный (${fmtInt(bounds.lowerKcal)}–${fmtInt(bounds.upperKcal)} ккал)</b> — ${bounds.isAdultDeficit ? (bounds.belowMinSafeNote ? `нижняя граница ушла ниже минимума ${fmtInt(tg.minSafe)} ккал (допуск 85% цели); регулярно есть ниже минимума не рекомендуется.` : 'рабочий коридор на дефиците (не ниже безопасного порога и 70% цели).') : 'ровное попадание в цель (85–105%).'}</div>
+          <div><b class="u-s42">Синий (&lt;${fmtInt(bounds.lowerKcal)} ккал)</b> — заметный недобор или неполный дневник (минимум безопасности: ${fmtInt(tg.minSafe)} ккал).</div>
+          <div><b class="u-s43">Красный (&gt;${fmtInt(bounds.upperKcal)} ккал)</b> — выше лимита (&gt;105% цели).</div>
+          <div><b class="u-s44">Золотая звезда ★</b> — зависит <b>только</b> от белка: выполнена норма (${tg.proteinG} г).</div>
         </div>
       ` : `
         <div class="sub-card u-s41">
-          <div><b class="u-s37">Green (85%–105%)</b> — ${tg.isMinor ? 'right on target for daily maintenance (TDEE).' : 'right in the sweet spot for healthy fat loss.'}</div>
-          <div><b class="u-s42">Blue (&lt;85%)</b> — under-eating (higher risk of fatigue or rebound).</div>
-          <div><b class="u-s43">Red (&gt;105%)</b> — above daily calorie budget.</div>
-          <div><b class="u-s44">Gold Star ★</b> — 100% of your daily protein goal achieved!</div>
+          <div><b class="u-s37">Green (${fmtInt(bounds.lowerKcal)}–${fmtInt(bounds.upperKcal)} kcal)</b> — ${bounds.isAdultDeficit ? (bounds.belowMinSafeNote ? `lower bound dips below the ${fmtInt(tg.minSafe)} kcal floor (85% calendar tolerance); eating below the floor regularly is not recommended.` : 'healthy adult deficit range (at or above safety floor and 70% of target).') : 'right on target (85–105%).'}</div>
+          <div><b class="u-s42">Blue (&lt;${fmtInt(bounds.lowerKcal)} kcal)</b> — significant under-eating or incomplete log (safety floor: ${fmtInt(tg.minSafe)} kcal).</div>
+          <div><b class="u-s43">Red (&gt;${fmtInt(bounds.upperKcal)} kcal)</b> — above daily budget (&gt;105%).</div>
+          <div><b class="u-s44">Gold Star ★</b> — depends <b>only</b> on protein: daily target (${tg.proteinG} g) met.</div>
         </div>
       `;
     }
@@ -256,9 +265,11 @@
     const pct = isGain ? (newWeight - startW) / (targetW - startW) : (startW - newWeight) / (startW - targetW);
     const reached = isGain ? (newWeight >= targetW) : (newWeight <= targetW);
     if (reached) {
-      A.launchConfetti();
-      if (!A.photos.final && !A.state.prompts.finalDismissed) openMilestoneModal('final', newWeight);
-      else if (A.photos.final && !A.state.prompts.finalDismissed) openAskCompareModal();
+      if (!A.state.prompts.finalDismissed) {
+        A.launchConfetti();
+        if (!A.photos.final) openMilestoneModal('final', newWeight);
+        else openAskCompareModal();
+      }
       return;
     }
     if (pct >= 0.5 && !A.photos.mid && !A.state.prompts.midDismissed) openMilestoneModal('mid', newWeight);
@@ -300,9 +311,10 @@
           <button class="btn" id="ask-later">${esc(t.later)}</button>
         </div>
       </div>`, true);
-    document.getElementById('ask-x').onclick = closeModal;
-    document.getElementById('ask-later').onclick = closeModal;
-    document.getElementById('ask-yes').onclick = () => { closeModal(); openComparisonModal(); };
+    const dismissFinal = () => { A.state.prompts.finalDismissed = true; A.saveState(true); closeModal(); };
+    document.getElementById('ask-x').onclick = dismissFinal;
+    document.getElementById('ask-later').onclick = dismissFinal;
+    document.getElementById('ask-yes').onclick = () => { A.state.prompts.finalDismissed = true; A.saveState(true); closeModal(); openComparisonModal(); };
   }
 
   function openComparisonModal(savedView = null) {
@@ -360,7 +372,7 @@
               <div class="compare-overlay" id="cmp-overlay"><img src="${esc(safeImageUrl(pL.dataUrl))}" alt="${esc(t.leftPhoto)}" /></div>
               <div class="compare-divider" id="cmp-divider"><div class="compare-knob">◀ ▶</div></div>
             </div>
-            <div class="row-between small u-s52"><span>${pL.weight} ${esc(t.kg)} (${pL.date})</span><span>${pR.weight} ${esc(t.kg)} (${pR.date})</span></div>
+            <div class="row-between small u-s52"><span>${esc(pL.weight)} ${esc(t.kg)} (${esc(pL.date)})</span><span>${esc(pR.weight)} ${esc(t.kg)} (${esc(pR.date)})</span></div>
           ` : `<div class="sub-card muted u-s1">${esc(t.noPhoto)} — ${esc(t.addOrReplace)}</div>`}`;
       }
       openModal(`

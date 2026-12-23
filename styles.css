@@ -225,7 +225,7 @@
 
   .chip {
     display: inline-flex; align-items: center; gap: 5px;
-    padding: 7px 14px; min-height: 35px; border-radius: 999px;
+    padding: 8px 14px; min-height: 40px; border-radius: 999px;
     border: none; background: var(--surface); color: var(--muted);
     font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
     transition: all 0.15s var(--ease);
@@ -311,14 +311,14 @@
   .nav-inner {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 2px; width: 100%; height: 100%;
-    font-size: 11px; font-weight: 600; line-height: 1.1; text-align: center;
+    font-size: 12px; font-weight: 600; line-height: 1.1; text-align: center;
   }
   .nav-btn.active .nav-inner { font-weight: 700; }
 
   @keyframes viewFade { from { opacity: 0; } to { opacity: 1; } }
   .view-fade { animation: viewFade 0.16s var(--ease) both; }
 
-  /* X-Style Fluid Launch Intro (<= 1.9s, zero logo stretch) */
+  /* Fast Launch Intro (~0.5s) */
   #intro-screen {
     position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0;
     z-index: 100; background: var(--bg); overflow: hidden;
@@ -339,7 +339,7 @@
     margin-bottom: 18px;
     will-change: transform, opacity;
     transform: translateZ(0);
-    animation: introLogoIn 0.46s cubic-bezier(0.22, 1.38, 0.36, 1) both;
+    animation: introLogoIn 0.22s cubic-bezier(0.22, 1.38, 0.36, 1) both;
     animation-play-state: paused;
   }
   html[data-theme="dark"] .intro-mark {
@@ -350,28 +350,28 @@
     position: absolute; top: -25%; left: -75%; width: 55%; height: 150%;
     background: linear-gradient(105deg, transparent 20%, rgba(255,255,255,0.22) 50%, transparent 80%);
     transform: skewX(-18deg); pointer-events: none;
-    animation: introShine 0.72s 0.36s cubic-bezier(0.25, 0.8, 0.25, 1) both;
+    animation: introShine 0.34s 0.10s cubic-bezier(0.25, 0.8, 0.25, 1) both;
     animation-play-state: paused;
   }
   .intro-svg-ring {
     stroke-dasharray: 64; stroke-dashoffset: 64;
     will-change: transform, opacity;
     transform: translateZ(0);
-    animation: introDrawRing 0.42s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+    animation: introDrawRing 0.20s 0.04s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
     animation-play-state: paused;
   }
   .intro-svg-check {
     stroke-dasharray: 16; stroke-dashoffset: 16;
     will-change: transform, opacity;
     transform: translateZ(0);
-    animation: introDrawCheck 0.28s 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+    animation: introDrawCheck 0.16s 0.14s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
     animation-play-state: paused;
   }
   .intro-text-group {
     transition: opacity 0.18s ease, transform 0.18s ease;
     will-change: transform, opacity;
     transform: translateZ(0);
-    animation: introTextIn 0.44s 0.22s cubic-bezier(0.2, 0, 0, 1) both;
+    animation: introTextIn 0.20s 0.08s cubic-bezier(0.2, 0, 0, 1) both;
     animation-play-state: paused;
   }
   #intro-screen.intro-go .intro-mark,
@@ -387,7 +387,7 @@
   .intro-by { margin-top: 10px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.02em; }
   #intro-skip-btn {
     margin-top: 22px; transition: opacity 0.16s ease;
-    animation: introTextIn 0.4s 0.35s cubic-bezier(0.2, 0, 0, 1) both;
+    animation: introTextIn 0.15s 0s cubic-bezier(0.2, 0, 0, 1) both;
     animation-play-state: paused;
   }
   #intro-screen.launching .intro-text-group,
@@ -395,10 +395,10 @@
     opacity: 0 !important; transform: translateY(6px); pointer-events: none;
   }
   #intro-screen.launching .intro-mark {
-    animation: introZoomBlast 0.46s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    animation: introZoomBlast 0.22s cubic-bezier(0.65, 0, 0.35, 1) forwards;
   }
   #intro-screen.launching {
-    animation: introScreenOut 0.46s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    animation: introScreenOut 0.22s cubic-bezier(0.65, 0, 0.35, 1) forwards;
     pointer-events: none;
   }
   @keyframes introLogoIn {
@@ -450,7 +450,7 @@
   .macro-bento-val { font-size: 15.5px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.1; }
   .macro-bento-sub { font-size: 11.5px; color: var(--muted); font-weight: 500; margin-top: 2px; }
   .mini-ring-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .mini-ring-wrap { position: relative; width: 38px; height: 38px; flex-shrink: 0; }
+  .mini-ring-wrap { position: relative; width: 50px; height: 50px; flex-shrink: 0; }
 
   /* Weigh-in Strip */
   .weigh-card { padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -483,7 +483,7 @@
   .meal-time-pill {
     background: var(--surface); border: none; border-radius: 7px; padding: 2px 7px;
     font-size: 11.5px; font-weight: 600; color: var(--muted); outline: none;
-    appearance: none; -webkit-appearance: none; min-height: 30px; padding: 4px 8px; width: auto; max-width: 120px; flex: 0 0 auto;
+    appearance: none; -webkit-appearance: none; min-height: 38px; padding: 6px 10px; width: auto; max-width: 124px; flex: 0 0 auto;
   }
   .meal-time-pill::-webkit-calendar-picker-indicator { opacity: 0.45; width: 12px; height: 12px; margin-left: 2px; cursor: pointer; }
   .meal-add-btn {
@@ -555,7 +555,7 @@
   .cal-cell.status-blue { background: var(--blue-soft); color: var(--blue); }
   .cal-cell.status-green { background: var(--green-soft); color: var(--green); }
   .cal-cell.status-red { background: var(--red-soft); color: var(--red); }
-  .cal-star { position: absolute; top: 3px; right: 4px; font-size: 9px; line-height: 1; color: var(--gold); }
+  .cal-star { position: absolute; top: 3px; right: 4px; font-size: 11px; line-height: 1; color: var(--gold); }
   .cal-wt-dot { position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--protein); }
 
   /* Charts & Stats */
@@ -564,7 +564,7 @@
   .stat-num { font-size: 19px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
   .stat-unit { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 2px; }
   .chart-wrap { position: relative; width: 100%; background: transparent; border: none; padding: 6px 0 2px; border-radius: 0; }
-  .legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
   .legend-swatch { display: inline-block; width: 10px; height: 3px; border-radius: 999px; }
   .legend-swatch.raw { background: var(--muted); opacity: 0.55; }
   .legend-swatch.trend { background: var(--protein); }
@@ -614,7 +614,7 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.has-action.show { pointer-events: auto; }
   .toast-undo-btn {
-    border: none; border-radius: 999px; padding: 6px 12px; min-height: 32px; background: #1D4ED8; color: #FFFFFF;
+    border: none; border-radius: 999px; padding: 8px 14px; min-height: 38px; background: #1D4ED8; color: #FFFFFF;
     font-weight: 700; font-size: 12px; cursor: pointer; flex-shrink: 0; white-space: nowrap;
   }
   #confetti-canvas { position: fixed; inset: 0; z-index: 110; pointer-events: none; }
@@ -640,7 +640,7 @@
   .unit-hint b { color: var(--text); font-weight: 600; }
   .meal-copy-btn { border: 1px solid var(--hairline); background: var(--surface); color: var(--muted); font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; flex-shrink: 0; font-family: inherit; }
   .meal-copy-btn:active { transform: scale(0.96); }
-  .picker-unit-sub { font-size: 11.5px; color: var(--muted); opacity: 0.85; }
+  .picker-unit-sub { font-size: 12px; color: var(--muted); }
   .pace-bar { margin-top: 10px; padding: 9px 12px; border-radius: 12px; background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
   .rcp-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
   .rcp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--hairline); }
@@ -648,7 +648,7 @@
   .rcp-pick-btn { border: 1px solid var(--hairline); background: var(--card); color: var(--text); border-radius: 10px; padding: 7px 10px; text-align: left; font-size: 12.5px; cursor: pointer; font-family: inherit; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .rcp-pick-btn:active { transform: scale(0.98); }
 
-.picker-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.picker-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .minor-lock-note { margin-top: 4px; color: var(--carb); }
 
 /* Keyboard accessibility & reduced-motion support */
@@ -700,7 +700,7 @@
 }
 .btn:active, .chip:active, .seg-4-btn:active { transform: scale(0.97); }
 .hdr-btn:active, .meal-add-btn:active, .nav-btn:active { transform: scale(0.94); }
-@media (max-width: 350px) {
+@media (max-width: 480px) {
   .macro-grid-3 { gap: 6px; }
   .macro-bento { padding: 10px 7px; }
   .mini-ring-row { flex-direction: column; align-items: flex-start; gap: 4px; }
@@ -725,7 +725,7 @@
   }
   .food-main-btn:active, .picker-main-btn:active { opacity: 0.7; }
   .picker-item { cursor: default; }
-  .seg-4-btn { min-height: 34px; }
+  .seg-4-btn { min-height: 40px; }
   @media (max-width: 360px) {
     .card .grid-3 { grid-template-columns: 1fr; }
   }
@@ -817,14 +817,14 @@
   .u-s76 { margin-top:2px; }
   .u-s77 { display:flex;align-items:center;gap:6px;flex-shrink:0; }
   .u-s78 { font-size:14px;min-width:38px;text-align:right; }
-  .u-s79 { font-size:9.5px;font-weight:700;color:var(--muted); }
+  .u-s79 { font-size:10.5px;font-weight:700;color:var(--muted); }
   .u-s80 { display:flex;align-items:center;gap:6px; }
   .u-s81 { margin-left:5px; }
   .u-s82 { gap:4px; }
   .u-s83 { color:var(--protein);font-weight:700; }
   .u-s84 { display:inline-flex;margin-right:2px; }
   .u-s85 { font-size:14.5px; }
-  .u-s86 { min-height:36px;padding:0 13px; }
+  .u-s86 { min-height:42px;padding:0 14px; }
   .u-s87 { display:flex;gap:8px; }
   .u-s88 { font-size:13.5px; }
   .u-s89 { margin-bottom:12px;text-align:center;align-items:stretch; }
@@ -838,8 +838,8 @@
   .u-s97 { width:100%; }
   .u-s98 { font-size:16px;margin-bottom:14px; }
   .u-s99 { display:inline-flex;align-items:center;gap:6px; }
-  .u-s100 { display:grid;grid-template-columns:repeat(4,1fr);gap:6px; }
-  .u-s101 { justify-content:center;padding:5px 4px;min-height:30px;font-size:12px; }
+  .u-s100 { display:grid;grid-template-columns:repeat(5,1fr);gap:5px; }
+  .u-s101 { justify-content:center;padding:6px 4px;min-height:40px;font-size:12px; }
   .u-s102 { color:var(--carb);margin-top:5px; }
   .u-s103 { color:var(--red);margin-top:5px; }
   .u-s104 { display:flex;align-items:center;gap:8px;margin-bottom:4px; }
@@ -847,3 +847,16 @@
   .u-s106 { margin-bottom:10px;background:var(--gold-soft);color:var(--gold);font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap; }
   .u-s107 { flex-shrink:0; }
   .u-s108 { margin-top:10px;font-size:11.5px; }
+
+/* v1.3.0 helpers */
+.adaptive-card { margin-top: 10px; }
+.en-details { margin: 4px 0 10px; }
+.en-details > summary { cursor: pointer; padding: 6px 0; list-style-position: inside; user-select: none; }
+.nutr-legend { display: flex; justify-content: center; gap: 14px; margin-top: 6px; flex-wrap: wrap; }
+.pill-info-sm { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.stor-err { margin-top: 8px; color: var(--red); border: 1px solid var(--red); font-weight: 600; }
+.input, .select, .weigh-inp { font-size: 16px; }
+.toggle-switch input:focus-visible + .toggle-track { outline: 2px solid var(--protein); outline-offset: 2px; }
+.px-range::-moz-range-track { height: 6px; border-radius: 999px; background: var(--surface-hi); }
+.px-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: var(--card); border: 2px solid var(--ink); }
+.mini-ring-row > div:first-child { min-width: 0; }
