@@ -203,7 +203,7 @@
             if ('inert' in shell) shell.inert = false;
           }
           A.saveState(); A.renderAll();
-          if (!A.photos.start && !A.state.prompts.startDismissed) A.openMilestoneModal('start', draft.startWeight);
+          const ht = document.getElementById('hdr-title'); if (ht && typeof ht.focus === 'function') { ht.setAttribute('tabindex', '-1'); try { ht.focus({ preventScroll: true }); } catch { ht.focus(); } }
         }
       };
     };
