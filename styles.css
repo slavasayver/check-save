@@ -336,7 +336,6 @@
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: 0 14px 36px rgba(17, 19, 24, 0.18);
     display: flex; align-items: center; justify-content: center;
-    margin-bottom: 18px;
     will-change: transform, opacity;
     transform: translateZ(0);
     animation: introLogoIn 0.22s cubic-bezier(0.22, 1.38, 0.36, 1) both;
@@ -367,32 +366,11 @@
     animation: introDrawCheck 0.16s 0.14s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
     animation-play-state: paused;
   }
-  .intro-text-group {
-    transition: opacity 0.18s ease, transform 0.18s ease;
-    will-change: transform, opacity;
-    transform: translateZ(0);
-    animation: introTextIn 0.20s 0.08s cubic-bezier(0.2, 0, 0, 1) both;
-    animation-play-state: paused;
-  }
   #intro-screen.intro-go .intro-mark,
   #intro-screen.intro-go .intro-mark-shine,
   #intro-screen.intro-go .intro-svg-ring,
-  #intro-screen.intro-go .intro-svg-check,
-  #intro-screen.intro-go .intro-text-group,
-  #intro-screen.intro-go #intro-skip-btn {
+  #intro-screen.intro-go .intro-svg-check {
     animation-play-state: running;
-  }
-  .intro-title { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
-  .intro-sub { margin-top: 4px; font-size: 14px; color: var(--muted); font-weight: 500; }
-  .intro-by { margin-top: 10px; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.02em; }
-  #intro-skip-btn {
-    margin-top: 22px; transition: opacity 0.16s ease;
-    animation: introTextIn 0.15s 0s cubic-bezier(0.2, 0, 0, 1) both;
-    animation-play-state: paused;
-  }
-  #intro-screen.launching .intro-text-group,
-  #intro-screen.launching #intro-skip-btn {
-    opacity: 0 !important; transform: translateY(6px); pointer-events: none;
   }
   #intro-screen.launching .intro-mark {
     animation: introZoomBlast 0.22s cubic-bezier(0.65, 0, 0.35, 1) forwards;
@@ -412,10 +390,6 @@
   }
   @keyframes introDrawRing { to { stroke-dashoffset: 0; } }
   @keyframes introDrawCheck { to { stroke-dashoffset: 0; } }
-  @keyframes introTextIn {
-    0% { opacity: 0; transform: translateY(10px); }
-    100% { opacity: 1; transform: translateY(0); }
-  }
   @keyframes introZoomBlast {
     0% { transform: scale(1); opacity: 1; }
     24% { transform: scale(0.86); opacity: 1; }
