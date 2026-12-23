@@ -1,0 +1,4 @@
+1.3.1:
+- Minimal splash: only the animated app icon is shown at launch.
+- Removed splash title, tagline, author credit and Skip button.
+- Intro auto-hides quickly; tap to skip, instant with reduced motion.

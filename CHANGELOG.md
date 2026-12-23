@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1] - 2026-12-23
+### Minimal Icon-Only Launch Intro
+- **Simplified intro:** removed the splash title, tagline, author credit, and "Skip" button; the launch screen now shows only the animated app icon and dismisses automatically after 360ms + 220ms, on tap, or instantly with `prefers-reduced-motion`.
+- **Cleanup & tests:** removed unused intro markup, styles, and skip-button test references; updated boot and E2E checks for the icon-only intro.
+- **Store metadata:** added Fastlane changelog `18` for `en-US` and `ru-RU`.
+- **Version bump:** `1.3.1` (`versionCode 18`) and Service Worker cache `check-save-v1.3.1`.
+
 ## [1.3.0] - 2026-12-23
 ### Protein Range, Smarter Deficit, Search & Android Release Polish
 - **Protein & targets:** protein range expanded to `0.8–2.2 g/kg` (presets `1.0–2.0 g/kg`); added a smart deficit-aware daily threshold (safety floor `1200/1500 kcal` and `70%` of target); weight pace and adaptive Theil–Sen TDEE now require at least 14 days of data.

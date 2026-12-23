@@ -35,12 +35,16 @@ async function installCspProbe(page) {
   });
 }
 
+async function skipIntro(page) {
+  const intro = page.locator('#intro-screen');
+  await expect(intro).toHaveClass(/intro-go/);
+  await intro.dispatchEvent('click');
+  await expect(intro).toHaveClass(/hidden/);
+}
+
 async function enterOnboarding(page) {
   await page.goto('/');
-  await expect(page.locator('#intro-screen')).toHaveClass(/intro-go/);
-  await expect(page.locator('#intro-skip-btn')).toHaveText(/Пропустить|Skip/i);
-  // Transient splash auto-hides at 1450ms+420ms; stability waits can miss the button window.
-  await page.locator('#intro-skip-btn').dispatchEvent('click');
+  await skipIntro(page);
   await expect(page.locator('#onboarding-overlay')).not.toHaveClass(/hidden/);
   await expect(page.locator('#ob-age')).toBeVisible();
 }
@@ -122,8 +126,7 @@ test('2. service worker activates and app reloads offline', async ({ page, conte
 
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#intro-screen')).toBeVisible();
-  await page.locator('#intro-skip-btn').dispatchEvent('click');
+  await skipIntro(page);
   await expect(page.locator('#app-shell')).toBeVisible();
   await expect(page.locator('[data-nav="today"]')).toBeVisible();
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
@@ -372,7 +375,7 @@ test('6. deleting a progress photo with confirmation stays deleted after reload'
   await page.locator('#cmp-close').click();
 
   await page.reload();
-  await page.locator('#intro-skip-btn').click();
+  await skipIntro(page);
   await page.locator('[data-nav="progress"]').click();
   await expect(page.locator('.photo-slot[data-slot="start"]')).toBeVisible();
   await expect(page.locator('.photo-slot[data-slot="start"] img')).toHaveCount(0);

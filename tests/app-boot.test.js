@@ -67,7 +67,7 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
   };
   // Pre-seed shell IDs
   for (const id of [
-    'intro-screen', 'intro-logo', 'intro-title', 'intro-tagline', 'intro-skip-btn',
+    'intro-screen', 'intro-logo',
     'confetti-canvas', 'toast', 'app-shell', 'hdr-title', 'hdr-status',
     'hdr-theme-btn', 'hdr-save-btn', 'tab-today', 'tab-calendar',
     'tab-progress', 'bottom-nav', 'onboarding-overlay', 'onboarding-sheet',
@@ -132,12 +132,15 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
     }
   }
 
-  // Verify intro screen triggered animations and has localized skip label
-  assert.ok(getEl('intro-screen').classList.contains('intro-go'), 'intro screen must add .intro-go so logo & text are visible');
-  const skipBtn = getEl('intro-skip-btn');
-  assert.ok(skipBtn.textContent && skipBtn.textContent !== 'undefined', 'intro skip button must have non-empty label');
-  assert.equal(typeof skipBtn.onclick, 'function');
-  skipBtn.onclick();
+  // Verify intro screen renders only the animated logo and can be dismissed by tap
+  const introEl = getEl('intro-screen');
+  assert.ok(introEl.classList.contains('intro-go'), 'intro screen must add .intro-go so logo animation runs');
+  const introLogoHtml = getEl('intro-logo').innerHTML;
+  assert.ok(introLogoHtml.includes('intro-mark-shine'), 'intro logo must render shine markup');
+  assert.ok(introLogoHtml.includes('intro-svg-ring'), 'intro logo must render SVG ring markup');
+  assert.ok(introLogoHtml.includes('intro-svg-check'), 'intro logo must render SVG check markup');
+  assert.equal(typeof introEl.onclick, 'function');
+  introEl.onclick();
   await new Promise(r => setTimeout(r, 40));
 
   // Verify core modules registered cleanly

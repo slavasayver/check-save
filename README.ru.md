@@ -65,7 +65,7 @@
 ### 1. Android APK
 Скачайте готовый подписанный файл **`CheckSave.apk`** из раздела [**Releases**](../../releases). Также доступно через **F-Droid**, **RuStore** и как устанавливаемое **PWA**.
 
-Текущая версия: **`1.3.0`** (`package.json`, Android `versionCode 17`).
+Текущая версия: **`1.3.1`** (`package.json`, Android `versionCode 18`).
 
 ### 2. Веб-версия (ПК, iPhone, Android)
 - **Живая веб-версия:** [slavasayver.github.io/check-save](https://slavasayver.github.io/check-save/)

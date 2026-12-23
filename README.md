@@ -65,7 +65,7 @@ Built by an indie developer (**slavasayver**) while losing weight and getting ti
 ### 1. Android APK
 Download the latest signed **`CheckSave.apk`** from [**Releases**](../../releases). Also available via **F-Droid**, **RuStore**, and as an installable **PWA**.
 
-Current version: **`1.3.0`** (`package.json`, Android `versionCode 17`).
+Current version: **`1.3.1`** (`package.json`, Android `versionCode 18`).
 
 ### 2. Web / Browser (PC, iOS, Android)
 - **Live Web App:** [slavasayver.github.io/check-save](https://slavasayver.github.io/check-save/)
