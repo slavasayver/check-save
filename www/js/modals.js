@@ -204,14 +204,14 @@
       const bounds = A.Core.computeDayBounds({ targetKcal: tg.targetKcal, deficitPct: tg.defPct, minSafe: tg.minSafe, isMinor: tg.isMinor });
       body = isRu ? `
         <div class="sub-card u-s41">
-          <div><b class="u-s37">Зелёный (${fmtInt(bounds.lowerKcal)}–${fmtInt(bounds.upperKcal)} ккал)</b> — ${bounds.isAdultDeficit ? (bounds.belowMinSafeNote ? `нижняя граница ушла ниже минимума ${fmtInt(tg.minSafe)} ккал (допуск 85% цели); регулярно есть ниже минимума не рекомендуется.` : 'рабочий коридор на дефиците (не ниже безопасного порога и 70% цели).') : 'ровное попадание в цель (85–105%).'}</div>
+          <div><b class="u-s37">Зелёный (${fmtInt(bounds.lowerKcal)}–${fmtInt(bounds.upperKcal)} ккал)</b> — ${bounds.isAdultDeficit ? (bounds.belowMinSafeNote ? `нижняя граница ушла ниже минимума ${fmtInt(tg.minSafe)} ккал (допуск 85% цели); регулярно есть ниже минимума не рекомендуется.` : 'рабочий коридор на дефиците (не ниже пола безопасности, 70% цели и не более 600 ккал ниже цели).') : 'ровное попадание в цель (85–105%).'}</div>
           <div><b class="u-s42">Синий (&lt;${fmtInt(bounds.lowerKcal)} ккал)</b> — заметный недобор или неполный дневник (минимум безопасности: ${fmtInt(tg.minSafe)} ккал).</div>
           <div><b class="u-s43">Красный (&gt;${fmtInt(bounds.upperKcal)} ккал)</b> — выше лимита (&gt;105% цели).</div>
           <div><b class="u-s44">Золотая звезда ★</b> — зависит <b>только</b> от белка: выполнена норма (${tg.proteinG} г).</div>
         </div>
       ` : `
         <div class="sub-card u-s41">
-          <div><b class="u-s37">Green (${fmtInt(bounds.lowerKcal)}–${fmtInt(bounds.upperKcal)} kcal)</b> — ${bounds.isAdultDeficit ? (bounds.belowMinSafeNote ? `lower bound dips below the ${fmtInt(tg.minSafe)} kcal floor (85% calendar tolerance); eating below the floor regularly is not recommended.` : 'healthy adult deficit range (at or above safety floor and 70% of target).') : 'right on target (85–105%).'}</div>
+          <div><b class="u-s37">Green (${fmtInt(bounds.lowerKcal)}–${fmtInt(bounds.upperKcal)} kcal)</b> — ${bounds.isAdultDeficit ? (bounds.belowMinSafeNote ? `lower bound dips below the ${fmtInt(tg.minSafe)} kcal floor (85% calendar tolerance); eating below the floor regularly is not recommended.` : 'healthy adult deficit range (at or above safety floor, 70% of target, and at most 600 kcal below target).') : 'right on target (85–105%).'}</div>
           <div><b class="u-s42">Blue (&lt;${fmtInt(bounds.lowerKcal)} kcal)</b> — significant under-eating or incomplete log (safety floor: ${fmtInt(tg.minSafe)} kcal).</div>
           <div><b class="u-s43">Red (&gt;${fmtInt(bounds.upperKcal)} kcal)</b> — above daily budget (&gt;105%).</div>
           <div><b class="u-s44">Gold Star ★</b> — depends <b>only</b> on protein: daily target (${tg.proteinG} g) met.</div>

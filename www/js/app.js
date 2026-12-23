@@ -1,4 +1,4 @@
-// Check Save v1.3.1 — Application Bootstrap & Coordinator
+// Check Save v1.3.2 — Application Bootstrap & Coordinator
 (function () {
   'use strict';
 
@@ -182,8 +182,8 @@
           idbWarnedOnce = true;
           A.showToast(
             A.state.lang === 'ru'
-              ? 'IndexedDB недоступна — данные пишутся только в localStorage. Сделайте экспорт JSON.'
-              : 'IndexedDB unavailable — using localStorage only. Export a JSON backup.',
+              ? 'Основное хранилище недоступно — используется резервная память. Сохраните копию вручную.'
+              : 'Primary storage unavailable — using fallback memory. Please save a backup copy.',
             null,
             4800
           );

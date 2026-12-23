@@ -1,0 +1,7 @@
+1.3.2:
+- Fixed search: syrniki no longer match cheese, fried eggs vs boiled, zefir vs kefir, cola vs chocolate, curd bar vs bacon.
+- Search indexes household units (egg sizes C0/C1/C2) and ignores filler words.
+- Profile sex no longer mutates before validation.
+- Tighter adult deficit green floor (no more than 600 kcal below target).
+- Removed start-photo popup right after onboarding; simpler copy.
+- Cleaner Android build (dependenciesInfo=false).

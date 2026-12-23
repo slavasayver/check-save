@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.3.2] - 2026-12-23
+### Search Accuracy, Safety Bounds & Cleanup
+- **Collision-free search:** added two-pass exact-first filtering (`filterFoodsTwoPass`) so queries such as «сырники», fried eggs, «зефир», «кола», and «сырок» no longer collide with «сыр», boiled eggs, «кефир», «шоколад», or «бекон»; search now indexes household units (egg sizes `С0/С1/С2`) and ignores filler prepositions while preserving typo fallback.
+- **Settings & targets:** fixed `prof.sex` being mutated before validation in Settings; tightened the adult-deficit green lower bound to at most 600 kcal below target (`targetKcal - 600`); raised the backup reminder threshold to 7 logged days.
+- **UX & copy:** removed the start-photo popup right after onboarding and moved focus to the header; simplified action/backup wording and storage warning messages.
+- **Android & CSS:** removed the unused `google-services` classpath from `android/build.gradle`; set `dependenciesInfo { includeInApk = false; includeInBundle = false }`; fixed the stray brace in `www/styles.css` and confirmed balanced braces with `.intro-mark` free of bottom margin.
+- **Tests:** added v1.3.2 regression tests for search collisions/units/prepositions and the 600 kcal adult-deficit floor; updated boot and E2E checks for the removed start-photo prompt.
+- **Store metadata:** added Fastlane changelogs `19` for `en-US` and `ru-RU`.
+- **Version bump:** `1.3.2` (`versionCode 19`) and Service Worker cache `check-save-v1.3.2`; `SECURITY.md` supported range updated to `1.3.x`.
+
 ## [1.3.1] - 2026-12-23
 ### Minimal Icon-Only Launch Intro
 - **Simplified intro:** removed the splash title, tagline, author credit, and "Skip" button; the launch screen now shows only the animated app icon and dismisses automatically after 360ms + 220ms, on tap, or instantly with `prefers-reduced-motion`.

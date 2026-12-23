@@ -401,7 +401,7 @@
     const storDiag = (A.storage && typeof A.storage.getDiagnostics === 'function') ? A.storage.getDiagnostics() : {};
     const daysSinceBackup = Math.floor((Date.now() - (A.state.lastManualBackupAt || Date.now())) / 86400000);
     const loggedCount = Object.keys(A.state.days).filter(k => (A.state.days[k].items || []).length > 0).length;
-    const showBackupReminder = daysSinceBackup >= 14 && loggedCount >= 3;
+    const showBackupReminder = daysSinceBackup >= 14 && loggedCount >= 7;
     const hasPalPreset = t.palOptions.some(o => Number(o.v) === Number(prof.pal));
     const curDefVal = prof.age < ADULT_AGE ? 0 : (prof.deficitPct != null ? Number(prof.deficitPct) : 20);
     const hasDefPreset = t.deficitOptions.some(o => Number(o.v) === curDefVal);
@@ -654,7 +654,8 @@
     }
 
     document.getElementById('set-save-btn').onclick = () => {
-      const actSex = el.querySelector('[data-setsex].active'); if (actSex) prof.sex = actSex.getAttribute('data-setsex');
+      const actSex = el.querySelector('[data-setsex].active');
+      const nextSex = actSex ? actSex.getAttribute('data-setsex') : prof.sex;
       const rawEnteredAge = parseNum(document.getElementById('set-age').value);
       if (!Number.isFinite(rawEnteredAge) || rawEnteredAge <= 0 || rawEnteredAge > 120) {
         A.showToast(rawEnteredAge > 120 ? (A.state.lang === 'ru' ? 'Возраст: 16–120 лет' : 'Age: 16–120') : T().ageMinErr, null, 3800);
@@ -670,6 +671,7 @@
         A.showToast(t.weightRangeErr); return;
       }
       const under18 = flooredAge < ADULT_AGE;
+      prof.sex = nextSex === 'F' ? 'F' : 'M';
       prof.age = clamp(flooredAge, MIN_AGE, 120);
       prof.height = Math.round(rawH);
       prof.startWeight = round2(rawSw);

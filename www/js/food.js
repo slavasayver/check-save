@@ -91,20 +91,19 @@
     const renderPickerList = (animateList = true) => {
       syncCategoriesBar();
       const all = getAllFoods(), q = query.trim();
-      const matchQuery = q ? compileFoodQuery(q) : null;
       const favSet = new Set(A.state.favorites);
       const recentRank = new Map();
       for (let i = 0; i < A.state.recent.length; i++) recentRank.set(A.state.recent[i], i);
       const customIdSet = new Set((A.state.customFoods || []).map(cf => cf.id));
-      let list = all.filter(item => {
+      const scoped = all.filter(item => {
         if (mode === 'exact' && item.mode !== 'exact') return false;
         if (mode === 'dish' && item.mode !== 'dish') return false;
         if (mode === 'fav' && !favSet.has(item.id)) return false;
         if (mode === 'recent' && !recentRank.has(item.id)) return false;
         if (cat !== 'all' && item.cat !== cat) return false;
-        if (matchQuery && !matchQuery(item)) return false;
         return true;
       });
+      let list = q ? (Core.filterFoodsTwoPass ? Core.filterFoodsTwoPass(scoped, q) : (compileFoodQuery(q) ? scoped.filter(compileFoodQuery(q)) : [])) : scoped;
       if (mode === 'recent' && !q) {
         list.sort((a, b) => (recentRank.get(a.id) ?? 999) - (recentRank.get(b.id) ?? 999));
       } else if (mode === 'all' && !q && (favSet.size > 0 || recentRank.size > 0)) {
@@ -772,9 +771,8 @@
         const drawResults = () => {
           const q = draft.rcpQuery.trim();
           if (!q) { resBox.innerHTML = ''; return; }
-          const matchFn = compileFoodQuery(q);
-          const hits = allFoodsCache
-            .filter(f => !matchFn || matchFn(f))
+          const hitsRaw = Core.filterFoodsTwoPass ? Core.filterFoodsTwoPass(allFoodsCache, q) : (compileFoodQuery(q) ? allFoodsCache.filter(compileFoodQuery(q)) : []);
+          const hits = hitsRaw
             .map(f => ({ f, s: scoreFoodMatch(f, q, A.state.lang, false, -1) }))
             .sort((a, b) => b.s - a.s)
             .slice(0, 12)

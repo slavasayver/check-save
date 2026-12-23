@@ -60,8 +60,6 @@ async function completeOnboarding(page, age = 25) {
   await expect(page.locator('#ob-next')).toContainText(/Начать|Start/i);
   await page.locator('#ob-next').click();
   await expect(page.locator('#onboarding-overlay')).toHaveClass(/hidden/);
-  const later = page.locator('#ms-later-btn');
-  if (await later.isVisible().catch(() => false)) await later.click();
   await expect(page.locator('#ms-later-btn')).toHaveCount(0);
 }
 
@@ -160,8 +158,7 @@ test('3. age 16-17 onboarding locks deficit to 0% and info modals avoid deficit/
   await expect(page.locator('#ob-next')).toContainText(/Начать|Start/i);
   await page.locator('#ob-next').click();
   await expect(page.locator('#onboarding-overlay')).toHaveClass(/hidden/);
-  const later = page.locator('#ms-later-btn');
-  if (await later.isVisible().catch(() => false)) await later.click();
+  await expect(page.locator('#ms-later-btn')).toHaveCount(0);
 
   const stored = await readStoredState(page);
   expect(stored.profile.age).toBe(16);

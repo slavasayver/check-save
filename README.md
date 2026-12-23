@@ -34,11 +34,12 @@ Built by an indie developer (**slavasayver**) while losing weight and getting ti
 
 ---
 
-## What's New in 1.3.0
+## What's New in 1.3.2
 
-- **Targets & progress:** protein rate range `0.8–2.2 g/kg` (presets `1.0–2.0 g/kg`), smart deficit-aware daily threshold, and weight pace / adaptive TDEE estimates based on 14+ days of data.
-- **Food database & search:** **1 234** items (**933** exact products + **301** dishes, **515** with household measures), typo- and slang-tolerant search, and **24** dishes from popular Russian restaurant chains.
-- **Reliability & UX:** atomic photo import in a single IndexedDB transaction, empty placeholders in **"+ Custom"**, language selector moved to **Settings**, faster intro, larger fonts/tap targets for **50+**, and Fastlane store metadata.
+- **Search accuracy:** two-pass exact-first search fixes collisions — «сырники» no longer matches «сыр», fried eggs no longer match boiled eggs, and «зефир»/«кефир», «кола»/«шоколад», «сырок»/«бекон» are separated. Search also indexes household units (egg sizes `С0/С1/С2`) and ignores filler prepositions.
+- **Settings & targets:** profile sex is validated before saving, the adult-deficit green floor is capped at target − 600 kcal, and the backup reminder now requires 7 logged days.
+- **Simpler UX:** removed the start-photo popup right after onboarding, simplified action/backup wording, and moved focus to the header after onboarding. Android backup remains disabled (`allowBackup="false"`), so switching phones requires a manual backup copy.
+- **Android & CSS:** removed the unused `google-services` classpath from the Gradle build, set `dependenciesInfo=false`, and fixed the stray brace in `styles.css`.
 
 ---
 
@@ -63,9 +64,11 @@ Built by an indie developer (**slavasayver**) while losing weight and getting ti
 ## Installation & Running
 
 ### 1. Android APK
-Download the latest signed **`CheckSave.apk`** from [**Releases**](../../releases). Also available via **F-Droid**, **RuStore**, and as an installable **PWA**.
+Download the latest signed **`CheckSave.apk`** from [**Releases**](../../releases). Web/PWA distribution is available via **GitHub Pages** and **Itch.io**. **RuStore** publication is under review; **F-Droid** is planned.
 
-Current version: **`1.3.1`** (`package.json`, Android `versionCode 18`).
+Current version: **`1.3.2`** (`package.json`, Android `versionCode 19`).
+
+**Switching phones requires a manual backup copy:** Android backup is intentionally disabled (`allowBackup="false"`), so data is not synced to Google cloud. Use **Save backup copy** in Settings and restore the file manually on the new device.
 
 ### 2. Web / Browser (PC, iOS, Android)
 - **Live Web App:** [slavasayver.github.io/check-save](https://slavasayver.github.io/check-save/)

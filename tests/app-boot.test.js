@@ -132,14 +132,12 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
     }
   }
 
-  // Verify intro screen renders only the animated logo and can be dismissed by tap
+  // Verify icon-only intro screen triggered animations and closes on tap
   const introEl = getEl('intro-screen');
-  assert.ok(introEl.classList.contains('intro-go'), 'intro screen must add .intro-go so logo animation runs');
-  const introLogoHtml = getEl('intro-logo').innerHTML;
-  assert.ok(introLogoHtml.includes('intro-mark-shine'), 'intro logo must render shine markup');
-  assert.ok(introLogoHtml.includes('intro-svg-ring'), 'intro logo must render SVG ring markup');
-  assert.ok(introLogoHtml.includes('intro-svg-check'), 'intro logo must render SVG check markup');
-  assert.equal(typeof introEl.onclick, 'function');
+  assert.ok(introEl.classList.contains('intro-go'), 'intro screen must add .intro-go so logo animates');
+  const logoHtml = getEl('intro-logo').innerHTML;
+  assert.ok(logoHtml.includes('intro-mark-shine') && logoHtml.includes('intro-svg-ring') && logoHtml.includes('intro-svg-check'), 'intro logo SVG layers must render');
+  assert.equal(typeof introEl.onclick, 'function', 'intro screen must dismiss on tap');
   introEl.onclick();
   await new Promise(r => setTimeout(r, 40));
 

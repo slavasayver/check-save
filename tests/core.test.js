@@ -535,13 +535,13 @@ test('v1.3.0: proteinPerKg allows 0.8..2.2 g/kg for older adults and casual diet
 
 test('v1.3.0: deficit-aware getDayStatus respects minSafe and 70% floor on adult deficit', () => {
   const days = {
-    '2026-12-17': { targets: { targetKcal: 2257, proteinG: 140, deficitPct: 20, minSafe: 1500, isMinor: false }, items: [{ meal: 'lunch', grams: 100, kcal100: 700, p100: 40, f100: 20, c100: 60 }, { meal: 'dinner', grams: 100, kcal100: 950, p100: 50, f100: 30, c100: 90 }] },
+    '2026-12-17': { targets: { targetKcal: 2257, proteinG: 140, deficitPct: 20, minSafe: 1500, isMinor: false }, items: [{ meal: 'lunch', grams: 100, kcal100: 700, p100: 40, f100: 20, c100: 60 }, { meal: 'dinner', grams: 100, kcal100: 1000, p100: 50, f100: 30, c100: 90 }] },
     '2026-12-22': { targets: { targetKcal: 2257, proteinG: 140, deficitPct: 20, minSafe: 1500, isMinor: false }, items: [{ meal: 'lunch', grams: 100, kcal100: 778, p100: 37, f100: 32, c100: 86 }] }
   };
   const okDay = Core.getDayStatus(days, '2026-12-17');
   assert.equal(okDay.status, 'green');
   assert.equal(okDay.star, false, 'star must depend only on protein');
-  assert.equal(okDay.lowerKcal, 1580);
+  assert.equal(okDay.lowerKcal, 1657);
   const lowDay = Core.getDayStatus(days, '2026-12-22');
   assert.equal(lowDay.status, 'blue');
   const maintBounds = Core.computeDayBounds({ targetKcal: 2000, deficitPct: 0, minSafe: 1500, isMinor: false });
@@ -765,4 +765,37 @@ test('v1.3.0 rev5: search covers молочк and blocks Сырки/Сыроеж
   assert.equal(Core.matchesFoodQuery({ ru: 'Молочный коктейль', en: 'Milkshake' }, 'молочк'), true);
   assert.equal(Core.matchesFoodQuery({ ru: 'Сырки глазированные', en: 'Glazed curd' }, 'сыр'), false);
   assert.equal(Core.matchesFoodQuery({ ru: 'Сыроежка жареная', en: 'Russula mushroom' }, 'сыр'), false);
+});
+
+test('v1.3.2: two-pass search fixes сырники, яйцо жареное, зефир, кола, сырок, egg units С0/С1, and prepositions', () => {
+  const miniDb = [
+    { id: 'cheese_moz', mode: 'exact', ru: 'Сыр Моцарелла', en: 'Mozzarella cheese', kcal: 280, p: 18, f: 22, c: 2 },
+    { id: 'dish_syrniki', mode: 'dish', ru: 'Сырники творожные классические', en: 'Classic syrniki', kcal: 228, p: 12, f: 9, c: 24 },
+    { id: 'egg_boiled', mode: 'exact', ru: 'Яйцо куриное (вареное вкрутую/всмятку)', en: 'Boiled chicken egg', kcal: 155, p: 12.6, f: 10.6, c: 1.1, units: [{ ru: '1 шт (С1)', en: '1 egg (M)', shortRu: 'шт', shortEn: 'pc', g: 55 }, { ru: '1 шт (С0)', en: '1 egg (L)', shortRu: 'шт', shortEn: 'pc', g: 65 }] },
+    { id: 'egg_fried', mode: 'exact', ru: 'Яичница без масла', en: 'Fried egg dry', kcal: 160, p: 13, f: 11, c: 1 },
+    { id: 'zefir', mode: 'exact', ru: 'Зефир классический', en: 'Classic marshmallow', kcal: 326, p: 0.8, f: 0.1, c: 79.8 },
+    { id: 'kefir', mode: 'exact', ru: 'Кефир 2.5%', en: 'Kefir 2.5%', kcal: 50, p: 2.9, f: 2.5, c: 4 },
+    { id: 'cola', mode: 'exact', ru: 'Кола / Сладкая газировка', en: 'Cola soda', kcal: 42, p: 0, f: 0, c: 10.6 },
+    { id: 'choc', mode: 'exact', ru: 'Шоколад горький 70-85%', en: 'Dark chocolate', kcal: 598, p: 8, f: 43, c: 35 },
+    { id: 'curd_bar', mode: 'exact', ru: 'Сырок творожный глазированный', en: 'Glazed curd bar', kcal: 400, p: 7, f: 25, c: 36 },
+    { id: 'bacon', mode: 'exact', ru: 'Бекон сырокопченый (сырой)', en: 'Smoked bacon', kcal: 540, p: 13, f: 53, c: 0 },
+    { id: 'capp', mode: 'dish', ru: 'Капучино на коровьем молоке (б/с)', en: 'Cappuccino cow milk', kcal: 36, p: 2, f: 2, c: 2.8 }
+  ];
+  assert.deepEqual(Core.filterFoodsTwoPass(miniDb, 'сырники').map(x => x.id), ['dish_syrniki']);
+  assert.deepEqual(Core.filterFoodsTwoPass(miniDb, 'яйцо жареное').map(x => x.id), ['egg_fried']);
+  assert.deepEqual(Core.filterFoodsTwoPass(miniDb, 'зефир').map(x => x.id), ['zefir']);
+  assert.deepEqual(Core.filterFoodsTwoPass(miniDb, 'кола').map(x => x.id), ['cola']);
+  assert.deepEqual(Core.filterFoodsTwoPass(miniDb, 'сырок').map(x => x.id), ['curd_bar']);
+  assert.deepEqual(Core.filterFoodsTwoPass(miniDb, 'кофе с молоком').map(x => x.id), ['capp']);
+  assert.ok(Core.filterFoodsTwoPass(miniDb, 'яйцо с1').some(x => x.id === 'egg_boiled'));
+  assert.ok(Core.filterFoodsTwoPass(miniDb, 'яйцо с0').some(x => x.id === 'egg_boiled'));
+  // Typo fallback STILL works when 0 exact hits exist!
+  assert.ok(Core.filterFoodsTwoPass(miniDb, 'кефтр').some(x => x.id === 'kefir'));
+});
+
+test('v1.3.2: adult deficit green floor is capped at targetKcal - 600 (1750 on 2500 target is blue)', () => {
+  const b = Core.computeDayBounds({ targetKcal: 2500, deficitPct: 20, minSafe: 1500, isMinor: false });
+  assert.equal(b.lowerKcal, 1900);
+  const b2 = Core.computeDayBounds({ targetKcal: 2257, deficitPct: 20, minSafe: 1500, isMinor: false });
+  assert.equal(b2.lowerKcal, 1657);
 });

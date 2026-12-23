@@ -563,7 +563,7 @@
     let lowerKcal = Math.round(tk * 0.85);
     let belowMinSafeNote = false;
     if (isAdultDeficit && minSafeRaw >= 1000) {
-      lowerKcal = Math.min(Math.round(tk * 0.85), Math.max(Math.round(minSafeRaw), Math.round(tk * 0.70)));
+      lowerKcal = Math.min(Math.round(tk * 0.85), Math.max(Math.round(minSafeRaw), Math.round(tk * 0.70), tk - 600));
       belowMinSafeNote = lowerKcal < Math.round(minSafeRaw);
     }
     return { lowerKcal, upperKcal, isAdultDeficit, belowMinSafeNote };
@@ -655,8 +655,10 @@
   }
 
   const RU_SYNONYM_GROUPS = [
-    ['курица', 'курицы', 'куриную', 'куриное', 'куриная', 'куриные', 'курин', 'курочка', 'кура', 'цыпленок', 'chicken'],
+    ['курица', 'курицы', 'курицей', 'куриного', 'куриную', 'куриное', 'куриная', 'куриные', 'курин', 'курочка', 'кура', 'цыпленок', 'chicken'],
     ['яйца', 'яйцо', 'яиц', 'яичко', 'egg', 'eggs'],
+    ['жареное', 'жареная', 'жареные', 'fried'],
+    ['яичница', 'яичницы', 'глазунья', 'fried egg'],
     ['говядина', 'говяж', 'говяжь', 'beef'],
     ['свинина', 'свиной', 'свиная', 'свиные', 'свин', 'pork'],
     ['индейка', 'индейки', 'индюш', 'turkey'],
@@ -664,7 +666,7 @@
     ['огурец', 'огурцы', 'cucumber'],
     ['яблоко', 'яблоки', 'apple'],
     ['банан', 'бананы', 'banana'],
-    ['греча', 'гречка', 'гречнев', 'buckwheat'],
+    ['греча', 'гречка', 'гречкой', 'гречнев', 'buckwheat'],
     ['картошка', 'картофель', 'картош', 'картоха', 'potato'],
     ['семга', 'лосось', 'salmon'],
     ['суши', 'ролл', 'роллы', 'sushi', 'roll'],
@@ -673,12 +675,15 @@
     ['хлеб', 'батон', 'bread'],
     ['какао', 'шоколад', 'chocolate'],
     ['творог', 'творожн', 'cottage'],
-    ['молоко', 'молочн', 'milk'],
-    ['сыр', 'сырный', 'сырная', 'сырные', 'сырном', 'сырник', 'сырники', 'cheese'],
+    ['молоко', 'молоком', 'молочн', 'milk'],
+    ['сыр', 'сырный', 'сырная', 'сырные', 'сырном', 'cheese'],
+    ['сырник', 'сырники', 'syrniki'],
+    ['сырок', 'сырки', 'curd bar'],
+    ['кола', 'кока', 'cola', 'coca'],
     ['кефир', 'kefir'],
     ['йогурт', 'yogurt'],
     ['рыба', 'рыбн', 'fish'],
-    ['рис', 'рисов', 'rice'],
+    ['рис', 'рисом', 'рисов', 'rice'],
     ['макароны', 'паста', 'спагетти', 'pasta', 'spaghetti'],
     ['овсянка', 'геркулес', 'овсян', 'oatmeal', 'oats'],
     ['шаурма', 'шаверма', 'шавуха', 'донер', 'shawarma', 'doner'],
@@ -706,19 +711,30 @@
   }
 
   const searchHayCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function buildUnitsText(item) {
+    if (!item || !Array.isArray(item.units) || !item.units.length) return '';
+    let out = '';
+    for (let i = 0; i < item.units.length; i++) {
+      const u = item.units[i];
+      if (u) out += ` ${u.ru || ''} ${u.en || ''} ${u.shortRu || ''} ${u.shortEn || ''}`;
+    }
+    return out;
+  }
+
   function getSearchEntry(item) {
     if (!item || typeof item !== 'object') return { hay: '', words: [] };
     const ru = item.ru || '', en = item.en || '';
+    const uText = buildUnitsText(item);
     if (searchHayCache) {
       const hit = searchHayCache.get(item);
-      if (hit && hit.ru === ru && hit.en === en) return hit;
-      const hay = normalizeSearch(`${ru} ${en}`);
+      if (hit && hit.ru === ru && hit.en === en && hit.uText === uText) return hit;
+      const hay = normalizeSearch(`${ru} ${en}${uText}`);
       const words = hay ? hay.split(' ').filter(Boolean) : [];
-      const entry = { ru, en, hay, words };
+      const entry = { ru, en, uText, hay, words };
       searchHayCache.set(item, entry);
       return entry;
     }
-    const hay = normalizeSearch(`${ru} ${en}`);
+    const hay = normalizeSearch(`${ru} ${en}${buildUnitsText(item)}`);
     return { hay, words: hay ? hay.split(' ').filter(Boolean) : [] };
   }
 
@@ -743,7 +759,8 @@
     return edits <= 1;
   }
 
-  const SHORT_WORD_ONLY = new Set(['сыр', 'рис', 'мак', 'кура', 'прот', 'oil']);
+  const SHORT_WORD_ONLY = new Set(['сыр', 'рис', 'мак', 'кура', 'прот', 'oil', 'кола', 'кока', 'cola', 'coca', 'сырок', 'сырки', 'чай', 'батон', 'c0', 'c1', 'c2', 'с0', 'с1', 'с2']);
+  const STOP_TOKENS = new Set(['с', 'со', 'и', 'в', 'во', 'на', 'к', 'по', 'with', 'and']);
   function isAlphaWord(s) {
     for (let i = 0; i < s.length; i++) {
       const code = s.charCodeAt(i);
@@ -752,7 +769,7 @@
     return false;
   }
 
-  function tokenMatchesHay(alts, hay, hayWords) {
+  function tokenMatchesHay(alts, hay, hayWords, allowFuzzy = true) {
     for (let i = 0; i < alts.length; i++) {
       const alt = alts[i];
       const aLen = alt.length;
@@ -761,7 +778,8 @@
         continue;
       }
       if ((aLen <= 3 && isAlphaWord(alt)) || SHORT_WORD_ONLY.has(alt)) {
-        const allowPrefix = aLen >= 3 && alt !== 'сыр' && alt !== 'прот';
+        const exactOnly = alt === 'сыр' || alt === 'прот' || alt === 'кола' || alt === 'кока' || alt === 'cola' || alt === 'coca' || alt === 'сырок' || alt === 'сырки' || alt === 'чай' || alt === 'батон' || alt === 'с0' || alt === 'с1' || alt === 'с2' || alt === 'c0' || alt === 'c1' || alt === 'c2';
+        const allowPrefix = aLen >= 3 && !exactOnly;
         for (let j = 0; j < hayWords.length; j++) {
           const w = hayWords[j];
           if (w === alt || (allowPrefix && w.startsWith(alt))) return true;
@@ -770,6 +788,7 @@
       }
       if (hay.includes(alt)) return true;
     }
+    if (!allowFuzzy) return false;
     // Single-edit typo tolerance for query tokens length >= 4 (skip SHORT_WORD_ONLY!)
     const primary = alts[0];
     if (primary && !SHORT_WORD_ONLY.has(primary) && primary.length >= 4 && isAlphaWord(primary)) {
@@ -797,14 +816,50 @@
     return false;
   }
 
-  function compileFoodQuery(rawQuery) {
+  function tokenizeFoodQuery(rawQuery) {
     const q = normalizeSearch(rawQuery);
-    if (!q) return null;
-    const tokenGroups = q.split(' ').filter(Boolean).map(expandQueryToken);
+    if (!q) return [];
+    const rawTokens = q.split(' ').filter(Boolean);
+    const filtered = [];
+    for (let i = 0; i < rawTokens.length; i++) {
+      const tk = rawTokens[i];
+      if (STOP_TOKENS.has(tk)) {
+        if (tk === 'с' && i > 0 && rawTokens[i - 1].startsWith('витамин')) filtered.push(tk);
+        continue;
+      }
+      filtered.push(tk);
+    }
+    if (!filtered.length) return [];
+    return filtered.map(expandQueryToken);
+  }
+
+  function compileFoodQueryStrict(rawQuery) {
+    const tokenGroups = tokenizeFoodQuery(rawQuery);
+    if (!tokenGroups.length) return null;
     return item => {
       const entry = getSearchEntry(item);
-      return tokenGroups.every(alts => tokenMatchesHay(alts, entry.hay, entry.words));
+      return tokenGroups.every(alts => tokenMatchesHay(alts, entry.hay, entry.words, false));
     };
+  }
+
+  function compileFoodQuery(rawQuery) {
+    const tokenGroups = tokenizeFoodQuery(rawQuery);
+    if (!tokenGroups.length) return null;
+    return item => {
+      const entry = getSearchEntry(item);
+      return tokenGroups.every(alts => tokenMatchesHay(alts, entry.hay, entry.words, true));
+    };
+  }
+
+  /** @param {any[]} items @param {string} rawQuery */
+  function filterFoodsTwoPass(items, rawQuery) {
+    if (!normalizeSearch(rawQuery)) return items.slice();
+    const strictFn = compileFoodQueryStrict(rawQuery);
+    if (!strictFn) return [];
+    const exactHits = items.filter(strictFn);
+    if (exactHits.length > 0) return exactHits;
+    const fuzzyFn = compileFoodQuery(rawQuery);
+    return fuzzyFn ? items.filter(fuzzyFn) : [];
   }
 
   function matchesFoodQuery(item, rawQuery) {
@@ -1066,6 +1121,8 @@
     computeDayBounds,
     computeRecipeMacros,
     normalizeSearch,
+    compileFoodQueryStrict,
+    filterFoodsTwoPass,
     compileFoodQuery,
     matchesFoodQuery,
     scoreFoodMatch,

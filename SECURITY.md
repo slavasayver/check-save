@@ -9,5 +9,5 @@ If you discover any security vulnerability (for example, an XSS issue in import 
 
 | Version | Supported |
 | ------- | --------- |
-| 1.2.x   | Yes       |
-| < 1.2.0 | No (please update) |
+| 1.3.x   | Yes       |
+| < 1.3.0 | No (please update) |
