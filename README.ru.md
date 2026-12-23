@@ -57,10 +57,7 @@
 ### 1. Android APK
 Скачайте готовый подписанный файл **`CheckSave.apk`** из раздела [**Releases**](../../releases).
 
-> **Проверенная сборка:** релизный `CheckSave.apk` собирается на **GitHub Actions** из чистого исходного кода с **SLSA provenance attestation**. Проверить локально:
-> ```bash
-> gh attestation verify CheckSave.apk -R slavasayver/check-save
-> ```
+Текущая версия: **`1.2.6`** (`package.json`).
 
 ### 2. Веб-версия (ПК, iPhone, Android)
 - **Живая веб-версия:** [slavasayver.github.io/check-save](https://slavasayver.github.io/check-save/)
@@ -86,7 +83,16 @@ cd android && ./gradlew assembleRelease   # на Windows: gradlew.bat assembleRe
 npm test
 npm run check
 ```
-В релизы добавлен `SHA256SUMS.txt` вместе с SLSA-аттестацией.
+В релизах есть `SHA256SUMS.txt`; сборки также сопровождаются SLSA provenance attestation.
+
+Проверка разрешений из `android/app/src/main/AndroidManifest.xml`:
+
+```text
+<uses-permission>: нет
+android.permission.INTERNET: отсутствует
+```
+
+`android.permission.INTERNET` намеренно не добавлен: Check Save работает на 100% оффлайн (внешние ссылки открываются в системном браузере).
 
 ---
 
@@ -96,7 +102,7 @@ npm run check
 
 - **Hugging Face:** [slavasayver/checksave-ru-nutrition-bench](https://huggingface.co/datasets/slavasayver/checksave-ru-nutrition-bench)
 - **GitHub:** [slavasayver/checksave-ru-nutrition-bench](https://github.com/slavasayver/checksave-ru-nutrition-bench)
-- **Zenodo DOI:** [10.5281/zenodo.25530785](https://doi.org/10.5281/zenodo.25530785)
+- **Zenodo DOI:** [10.5281/zenodo.25530784](https://doi.org/10.5281/zenodo.25530784)
 
 ---
 

@@ -57,10 +57,7 @@ Built by an indie developer (**slavasayver**) while losing weight and getting ti
 ### 1. Android APK
 Download the latest signed **`CheckSave.apk`** from [**Releases**](../../releases).
 
-> **Verified build:** the release `CheckSave.apk` is built on **GitHub Actions** from clean source code with **SLSA provenance attestation**. Verify it locally:
-> ```bash
-> gh attestation verify CheckSave.apk -R slavasayver/check-save
-> ```
+Current version: **`1.2.6`** (`package.json`).
 
 ### 2. Web / Browser (PC, iOS, Android)
 - **Live Web App:** [slavasayver.github.io/check-save](https://slavasayver.github.io/check-save/)
@@ -86,7 +83,16 @@ Core calculations (`www/core.js`), persistence/recovery (`www/js/storage.js`), f
 npm test
 npm run check
 ```
-Releases include `SHA256SUMS.txt` alongside SLSA provenance attestation.
+Release artifacts include `SHA256SUMS.txt`; builds also carry SLSA provenance attestation.
+
+Permissions check from `android/app/src/main/AndroidManifest.xml`:
+
+```text
+<uses-permission> entries: none
+android.permission.INTERNET: absent
+```
+
+`android.permission.INTERNET` is intentionally omitted: Check Save operates 100% offline (external links open in the system browser).
 
 ---
 
@@ -96,7 +102,7 @@ The Check Save food database (**1 210** products and **515** household measures)
 
 - **Hugging Face:** [slavasayver/checksave-ru-nutrition-bench](https://huggingface.co/datasets/slavasayver/checksave-ru-nutrition-bench)
 - **GitHub:** [slavasayver/checksave-ru-nutrition-bench](https://github.com/slavasayver/checksave-ru-nutrition-bench)
-- **Zenodo DOI:** [10.5281/zenodo.25530785](https://doi.org/10.5281/zenodo.25530785)
+- **Zenodo DOI:** [10.5281/zenodo.25530784](https://doi.org/10.5281/zenodo.25530784)
 
 ---
 
