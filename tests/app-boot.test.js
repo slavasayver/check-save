@@ -69,7 +69,7 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
   for (const id of [
     'intro-screen', 'intro-logo', 'intro-title', 'intro-tagline', 'intro-skip-btn',
     'confetti-canvas', 'toast', 'app-shell', 'hdr-title', 'hdr-status',
-    'hdr-theme-btn', 'hdr-lang-btn', 'hdr-save-btn', 'tab-today', 'tab-calendar',
+    'hdr-theme-btn', 'hdr-save-btn', 'tab-today', 'tab-calendar',
     'tab-progress', 'bottom-nav', 'onboarding-overlay', 'onboarding-sheet',
     'modal-root', 'photo-file-input', 'backup-file-input',
     'weight-chart-canvas', 'nutrition-chart-canvas', 'chart-tooltip', 'nutr-tooltip'
@@ -152,7 +152,8 @@ test('full app boot: all 13 modular scripts load cleanly in index.html order and
   // Verify theme & lang toggle handlers run without errors
   getEl('hdr-theme-btn').onclick();
   assert.equal(docEl.getAttribute('data-theme'), 'dark');
-  getEl('hdr-lang-btn').onclick();
+  appRef.state.lang = 'en';
+  appRef.renderAll();
   assert.equal(docEl.lang, 'en');
   // Exercise EVERY major module path & verify zero ReferenceError / TypeError!
   assert.ok(appRef, 'app controller captured in test harness');

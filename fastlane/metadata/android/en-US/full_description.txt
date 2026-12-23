@@ -1,0 +1,10 @@
+Check Save is a free, open-source (MIT) calorie, protein, and weight tracker.
+
+- 100% offline: no servers, ads, telemetry, accounts, or INTERNET permission.
+- Mifflin-St Jeor × PAL targets, adult-only (18+) deficit lock, 1200 F / 1500 M kcal safety floors.
+- Flexible protein rate from 0.8 to 2.2 g/kg (works for light activity, 60+, and strength training).
+- Built-in database of 1,234 foods & dishes (515 with household units), recipes, favorites & recents.
+- 7-day moving average weight trend, pace & trend-based TDEE estimate after 14+ days.
+- Local Before/After photo comparison and JSON backup export/import.
+
+For informational purposes only; not medical advice.

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0] - 2026-12-23
+### Protein Range, Smarter Deficit, Search & Android Release Polish
+- **Protein & targets:** protein range expanded to `0.8–2.2 g/kg` (presets `1.0–2.0 g/kg`); added a smart deficit-aware daily threshold (safety floor `1200/1500 kcal` and `70%` of target); weight pace and adaptive Theil–Sen TDEE now require at least 14 days of data.
+- **Database & search:** app database expanded to **1 234** items (**933** exact ingredients + **301** dishes, **515** with household measures); improved typo/slang-tolerant exact-first search and added **24** dishes from popular Russian restaurant chains. The separate **`checksave-ru-nutrition-bench` v1.1.1** dataset contains **1 210** items.
+- **Reliability & UX:** atomic photo import/restore in a single IndexedDB transaction; empty placeholders and decimal comma/keypad support in "+ Custom"; smoother recipe editor; language selector moved to Settings; faster intro; larger fonts and 50+ tap targets/buttons; Fastlane Android store metadata (`en-US`, `ru-RU`, changelog `17`).
+- **Android & tests:** verified zero `<uses-permission>`, `allowBackup="false"`, and `enableOnBackInvokedCallback="true"` in `AndroidManifest.xml`; added regression tests for v1.3.0 targets, search, storage/photo recovery, and modal back navigation.
+- **Version bump:** `1.3.0` (`versionCode 17`) and Service Worker cache `check-save-v1.3.0`.
+
 ## [1.2.5] - 2026-12-21
 ### Expanded Food Database, Reliability & Android/RuStore Audit
 - **Expanded food database:** 1210 products (933 exact ingredients + 277 dishes) and 515 household unit mappings, with Atwater-validated macros, new search synonyms, and a WeakMap-backed search haystack cache.

@@ -26,11 +26,19 @@ Built by an indie developer (**slavasayver**) while losing weight and getting ti
 
 - **100% Offline & Private:** Zero servers, zero ads, zero analytics SDKs, and **no `INTERNET` permission** in `AndroidManifest.xml`. All food logs, weight history, and transformation photos stay locally on your device (`localStorage`, `IndexedDB`, and local Android backups).
 - **Science-Backed Math:** Mifflin–St Jeor BMR × PAL activity factor, supporting **Maintenance (`0%` TDEE)** or sustainable fat-loss deficits (`-15%`, `-20%`, `-25%`, all capped at `-600 kcal/day`) with **16+ maintenance-only / 18+ adult-only deficit protection** and safety floors (`1200 kcal` F / `1500 kcal` M).
-- **Protein Priority (`1.6–2.2 g/kg`):** Protects lean muscle during a cut and keeps you full, with optional target-weight basis for high BMI and built-in `(i)` explainers.
-- **1 210 Built-In Foods & Dishes with 515 Household Units:** 933 exact ingredients (515 with instant **piece / egg size / slice / cup / tbsp / scoop / pack** counters + live gram conversion!) and 277 dishes with portions, smart token search, 1-tap **"Copy yesterday"** for empty meals, custom food creator (with optional unit weight), Favorites, and Recent history.
+- **Protein Priority (`0.8–2.2 g/kg`):** protects lean muscle during a cut and keeps you full, with optional target-weight basis for high BMI and built-in `(i)` explainers.
+- **1 234 Built-In Foods & Dishes with 515 Household Units:** 933 exact ingredients (515 with instant **piece / egg size / slice / cup / tbsp / scoop / pack** counters + live gram conversion!) and 301 dishes with portions, typo/slang-tolerant smart search, 24 dishes from popular Russian chains, 1-tap **"Copy yesterday"** for empty meals, custom food creator (with optional unit weight), Favorites, and Recent history.
 - **7-Day Weight Trend, Pace & Honest Calendar:** Rolling 7-day moving average chart with **trend pace (`kg/wk`) & ETA to goal**, plus a color-coded calendar with Gold Stars (`★`) and **per-day target snapshots** so changing your goal never recolors past days.
 - **Before / After Photo Transformation:** Local Start / 50% / Final photo slots with an interactive comparison slider.
 - **Recipes, Meal Move & Installable PWA:** Built-in multi-ingredient **Recipe Builder**, 1-tap meal slot moving, **offline Service Worker (`sw.js` + `manifest.webmanifest`)** for iOS/Desktop PWA, and instant `EN / RU` + `Light / Dark` switching.
+
+---
+
+## What's New in 1.3.0
+
+- **Targets & progress:** protein rate range `0.8–2.2 g/kg` (presets `1.0–2.0 g/kg`), smart deficit-aware daily threshold, and weight pace / adaptive TDEE estimates based on 14+ days of data.
+- **Food database & search:** **1 234** items (**933** exact products + **301** dishes, **515** with household measures), typo- and slang-tolerant search, and **24** dishes from popular Russian restaurant chains.
+- **Reliability & UX:** atomic photo import in a single IndexedDB transaction, empty placeholders in **"+ Custom"**, language selector moved to **Settings**, faster intro, larger fonts/tap targets for **50+**, and Fastlane store metadata.
 
 ---
 
@@ -55,9 +63,9 @@ Built by an indie developer (**slavasayver**) while losing weight and getting ti
 ## Installation & Running
 
 ### 1. Android APK
-Download the latest signed **`CheckSave.apk`** from [**Releases**](../../releases).
+Download the latest signed **`CheckSave.apk`** from [**Releases**](../../releases). Also available via **F-Droid**, **RuStore**, and as an installable **PWA**.
 
-Current version: **`1.2.6`** (`package.json`).
+Current version: **`1.3.0`** (`package.json`, Android `versionCode 17`).
 
 ### 2. Web / Browser (PC, iOS, Android)
 - **Live Web App:** [slavasayver.github.io/check-save](https://slavasayver.github.io/check-save/)
@@ -98,7 +106,7 @@ android.permission.INTERNET: absent
 
 ## Benchmark / Open Dataset
 
-The Check Save food database (**1 210** products and **515** household measures) is also released as an open Russian-language LLM benchmark (**803** evaluation cases, Croissant 1.0, MIT license). Author: **Кузьмин Вячеслав Сергеевич (slavasayver)**.
+The Check Save food database (**1 234** items and **515** household measures) is also released as an open Russian-language LLM benchmark — **`checksave-ru-nutrition-bench` v1.1.1** contains **1 210** items (**803** evaluation cases, Croissant 1.0, MIT license). Author: **Кузьмин Вячеслав Сергеевич (slavasayver)**.
 
 - **Hugging Face:** [slavasayver/checksave-ru-nutrition-bench](https://huggingface.co/datasets/slavasayver/checksave-ru-nutrition-bench)
 - **GitHub:** [slavasayver/checksave-ru-nutrition-bench](https://github.com/slavasayver/checksave-ru-nutrition-bench)

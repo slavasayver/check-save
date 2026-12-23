@@ -5,10 +5,10 @@
   root.CheckSaveModules.views = function (A) {
     const { T, ICONS, Core, esc, safeImageUrl, round1, round2, fmtW, fmtInt, pad2, todayISO, dateISOToUTC, parseNum, clamp, isValidTime, isValidWeight, sanitizePhotos, calcTargets, MAX_BACKUP_BYTES, MIN_AGE, ADULT_AGE, nowTimeStr, uid } = A;
 
-  function getWeightSeries(scale) { return Core.computeWeightSeries(A.state.weights, scale); }
+  function getWeightSeries(scale) { const td = todayISO(); const filtered = {}; for (const [k, v] of Object.entries(A.state.weights || {})) { if (k <= td) filtered[k] = v; } return Core.computeWeightSeries(filtered, scale); }
 
   const isValidW = isValidWeight;
-  function getLatestWeight() { const keys = Object.keys(A.state.weights).filter(k => isValidW(A.state.weights[k])).sort(); return keys.length ? A.state.weights[keys[keys.length - 1]] : null; }
+  function getLatestWeight() { const td = todayISO(); const keys = Object.keys(A.state.weights).filter(k => k <= td && isValidW(A.state.weights[k])).sort(); return keys.length ? A.state.weights[keys[keys.length - 1]] : null; }
   function getYesterdayWeight(dateStr) { const keys = Object.keys(A.state.weights).filter(k => k < dateStr && isValidW(A.state.weights[k])).sort(); return keys.length ? A.state.weights[keys[keys.length - 1]] : null; }
 
   function prevDayISO(dateStr) {
@@ -23,16 +23,28 @@
     if (isSnacks && items.length > 1) {
       items.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
     }
-    const subKcal = items.reduce((s, it) => s + A.calcEntryMacros(it).kcal, 0);
+    const subKcal = Math.round(items.reduce((s, it) => s + (Math.max(0, Number(it.kcal100) || 0) * Math.max(0, Number(it.grams) || 0) / 100), 0));
     const mTime = (dayData.mealTimes && dayData.mealTimes[mealKey]) || nowTimeStr();
-    const yItems = items.length === 0 ? A.getDayData(prevDayISO(dateStr)).items.filter(x => x.meal === mealKey) : [];
+    let copySrcDate = null, copyItems = [];
+    if (items.length === 0) {
+      let cur = dateStr;
+      for (let step = 0; step < 7; step++) {
+        cur = prevDayISO(cur);
+        const found = A.getDayData(cur).items.filter(x => x.meal === mealKey);
+        if (found.length > 0) { copySrcDate = cur; copyItems = found; break; }
+      }
+    }
+    const copyLabel = copySrcDate === prevDayISO(dateStr)
+      ? t.copyYesterday
+      : (copySrcDate ? `${t.copyLast} (${copySrcDate.slice(8)}.${copySrcDate.slice(5, 7)})` : t.copyYesterday);
+    const nSn = items.length, m10 = nSn % 10, m100 = nSn % 100;
     const snacksCountLbl = A.state.lang === 'ru'
-      ? `${items.length} ${items.length === 1 ? 'перекус' : (items.length < 5 ? 'перекуса' : 'перекусов')}`
-      : `${items.length} ${items.length === 1 ? 'snack' : 'snacks'}`;
+      ? `${nSn} ${(m10 === 1 && m100 !== 11) ? 'перекус' : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? 'перекуса' : 'перекусов')}`
+      : `${nSn} ${nSn === 1 ? 'snack' : 'snacks'}`;
     const metaRight = subKcal > 0
       ? `<span class="small muted u-s72">${isSnacks ? `${esc(snacksCountLbl)} · ` : ''}${fmtInt(subKcal)} ${t.kcal}</span>`
-      : (yItems.length > 0
-          ? `<button type="button" class="meal-copy-btn" data-copy-prev="${mealKey}">↺ ${esc(t.copyYesterday)} (${yItems.length})</button>`
+      : (copyItems.length > 0
+          ? `<button type="button" class="meal-copy-btn" data-copy-prev="${mealKey}" data-copy-date="${esc(copySrcDate)}">↺ ${esc(copyLabel)} (${copyItems.length})</button>`
           : `<span class="small muted u-s72">${esc(t.emptyMeal)}</span>`);
     return `
       <div class="card meal-card">
@@ -76,7 +88,8 @@
       btn.onclick = () => {
         if (copying) return;
         const mk = btn.getAttribute('data-copy-prev');
-        const yItems = A.getDayData(prevDayISO(dateStr)).items.filter(x => x.meal === mk);
+        const srcDate = btn.getAttribute('data-copy-date') || prevDayISO(dateStr);
+        const yItems = A.getDayData(srcDate).items.filter(x => x.meal === mk);
         if (!yItems.length) return;
         const day = A.ensureDay(dateStr);
         const maxDay = (A.Core && A.Core.MAX_ITEMS_PER_DAY) || 200;
@@ -123,12 +136,12 @@
   }
 
   function miniRingHtml(val, max, color, skipAnim) {
-    const r = 14.5, c = 2 * Math.PI * r, pct = Math.min(1, val / Math.max(1, max)), off = c * (1 - pct);
+    const r = 15.8, c = 2 * Math.PI * r, pct = Math.min(1, val / Math.max(1, max)), off = c * (1 - pct);
     return `
       <div class="mini-ring-wrap">
         <svg class="ring-svg" viewBox="0 0 38 38">
-          <circle class="ring-bg" cx="19" cy="19" r="${r}" stroke-width="4" />
-          <circle class="ring-fg" cx="19" cy="19" r="${r}" stroke-width="4" stroke="${color}"
+          <circle class="ring-bg" cx="19" cy="19" r="${r}" stroke-width="3.2" />
+          <circle class="ring-fg" cx="19" cy="19" r="${r}" stroke-width="3.2" stroke="${color}"
             stroke-dasharray="${c.toFixed(1)}"
             stroke-dashoffset="${skipAnim ? off.toFixed(1) : c.toFixed(1)}"
             data-offset="${off.toFixed(1)}" />
@@ -235,7 +248,7 @@
         <div class="weigh-controls">
           <div class="weigh-stepper">
             <button type="button" class="weigh-step-btn" id="w-minus" aria-label="−0.1 ${esc(t.kg)}">−</button>
-            <input type="number" step="0.01" inputmode="decimal" class="weigh-inp" id="w-input" value="${fmtW(inputW)}" aria-label="${esc(t.morningWeight)}" />
+            <input type="text" inputmode="decimal" class="weigh-inp" id="w-input" value="${fmtW(inputW)}" aria-label="${esc(t.morningWeight)}" />
             <button type="button" class="weigh-step-btn" id="w-plus" aria-label="+0.1 ${esc(t.kg)}">+</button>
           </div>
           <button class="btn btn-sm btn-ink u-s86" id="w-save">${esc(t.save)}</button>
@@ -252,7 +265,7 @@
     document.getElementById('w-save').onclick = () => {
       const val = round2(parseNum(wInp.value));
       if (!val || isNaN(val) || val < 25 || val > 350) { A.showToast(t.weightRangeErr); return; }
-      A.state.weights[today] = val; A.state.profile.currentWeight = val;
+      A.state.weights[today] = val; const latest = getLatestWeight(); A.state.profile.currentWeight = latest != null ? latest : val;
       if (A.state.days[today] && Array.isArray(A.state.days[today].items) && A.state.days[today].items.length > 0) {
         A.stampDayTargets(A.state.days[today], true);
       }
@@ -276,7 +289,7 @@
     const t = T(), targets = calcTargets(), st = A.getDayStatus(dateStr, targets), dayData = A.getDayData(dateStr);
     const wVal = A.state.weights[dateStr] != null ? A.state.weights[dateStr] : '';
     A.openModal(`
-      <div class="modal-head"><div class="bold u-s32">${esc(t.dayCardTitle)} ${dateStr}</div><button type="button" class="btn btn-icon" id="dc-close" aria-label="${esc(t.cancel)}">×</button></div>
+      <div class="modal-head"><div class="bold u-s32">${esc(t.dayCardTitle)} ${esc(dateStr)}</div><button type="button" class="btn btn-icon" id="dc-close" aria-label="${esc(t.cancel)}">×</button></div>
       <div class="modal-body">
         <div class="sub-card u-s18">
           <div class="row-between u-s17">
@@ -284,7 +297,7 @@
             ${st.star ? `<span class="pill u-s2">${esc(t.proteinGoalMet)}</span>` : ''}
           </div>
           <div class="u-s87">
-            <input type="number" step="0.01" inputmode="decimal" class="input" id="dc-w-inp" value="${wVal}" placeholder="${esc(t.noWeightYet)}" aria-label="${esc(t.morningWeight)}" />
+            <input type="text" inputmode="decimal" class="input" id="dc-w-inp" value="${esc(wVal)}" placeholder="${esc(t.noWeightYet)}" aria-label="${esc(t.morningWeight)}" />
             <button class="btn btn-ink" id="dc-w-save">${esc(t.saveFull)}</button>
           </div>
           <div class="row-between small muted u-s68">
@@ -342,9 +355,9 @@
           <button type="button" class="btn btn-icon" id="cal-next" aria-label="${esc(t.obNext)}">→</button>
         </div>
         <div class="grid-3 u-s89">
-          <div class="sub-card u-s90"><div class="bold u-s91">${greenCnt}</div><div class="small muted">${esc(t.calGood.split(' (')[0])}</div></div>
-          <div class="sub-card u-s90"><div class="bold u-s92">${blueCnt}</div><div class="small muted">${esc(t.calUnder.split(' (')[0])}</div></div>
-          <div class="sub-card u-s90"><div class="bold u-s93">${redCnt}</div><div class="small muted">${esc(t.calOver.split(' (')[0])}</div></div>
+          <div class="sub-card u-s90"><div class="bold u-s91">${greenCnt}</div><div class="small muted">${esc(t.calGoodShort || t.calGood)}</div></div>
+          <div class="sub-card u-s90"><div class="bold u-s92">${blueCnt}</div><div class="small muted">${esc(t.calUnderShort || t.calUnder)}</div></div>
+          <div class="sub-card u-s90"><div class="bold u-s93">${redCnt}</div><div class="small muted">${esc(t.calOverShort || t.calOver)}</div></div>
         </div>
         <div class="row-between small muted u-s30">
           <span>${esc(t.streak)}: <b class="u-s26">${streak} ${esc(t.daysShort)}</b></span>
@@ -383,10 +396,16 @@
     const fStats = calc7DayFoodStats();
     const series = getWeightSeries(A.state.chartScale);
     const periodDelta = series.length >= 2 ? round2(series[series.length - 1].w - series[0].w) : null;
-    const pace = Core.computeWeightPace(A.state.weights, targetW);
+    const pace = Core.computeWeightPace(A.state.weights, targetW, new Date());
+    const adaptive = Core.computeAdaptiveTDEE(A.state.weights, A.state.days, prof);
+    const storDiag = (A.storage && typeof A.storage.getDiagnostics === 'function') ? A.storage.getDiagnostics() : {};
     const daysSinceBackup = Math.floor((Date.now() - (A.state.lastManualBackupAt || Date.now())) / 86400000);
     const loggedCount = Object.keys(A.state.days).filter(k => (A.state.days[k].items || []).length > 0).length;
     const showBackupReminder = daysSinceBackup >= 14 && loggedCount >= 3;
+    const hasPalPreset = t.palOptions.some(o => Number(o.v) === Number(prof.pal));
+    const curDefVal = prof.age < ADULT_AGE ? 0 : (prof.deficitPct != null ? Number(prof.deficitPct) : 20);
+    const hasDefPreset = t.deficitOptions.some(o => Number(o.v) === curDefVal);
+    const fmtDeltaLbl = (s) => (s && s.length >= 2) ? `${round2(s[s.length-1].w - s[0].w) > 0 ? '+' : ''}${round2(s[s.length-1].w - s[0].w)} ${t.kg} (${t.deltaByLog})` : '';
 
     const slotBox = (key, label) => {
       const ph = A.photos[key];
@@ -407,7 +426,7 @@
             <span class="bold u-s32">${esc(t.weightChart)}</span>
             <button type="button" class="info-btn" data-info="chart" title="${esc(t.infoChartTitle)}" aria-label="${esc(t.infoChartTitle)}">i</button>
           </div>
-          <span id="prog-period-delta">${periodDelta !== null ? `<span class="pill ${(isGainGoal ? periodDelta>=0 : periodDelta<=0)?'pill-pos':'pill-neg'}">${periodDelta>0?'+':''}${periodDelta} ${t.kg}</span>` : ''}</span>
+          <span id="prog-period-delta">${periodDelta !== null ? `<span class="pill ${(isGainGoal ? periodDelta>=0 : periodDelta<=0)?'pill-pos':'pill-neg'}">${esc(fmtDeltaLbl(series))}</span>` : ''}</span>
         </div>
         <div class="seg-4">
           ${[['7',t.scale7],['30',t.scale30],['90',t.scale90],['all',t.scaleAll]].map(([sc, lbl]) =>
@@ -423,16 +442,16 @@
         <div class="stats-grid">
           <div class="stat-box"><div class="small muted">${esc(t.statStart)}</div><div class="stat-num">${startW}<span class="stat-unit">${t.kg}</span></div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statCurrent)}</div><div class="stat-num u-s39">${curW}<span class="stat-unit">${t.kg}</span></div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statLost)}</div><div class="stat-num ${(isGainGoal ? lost <= 0 : lost >= 0)?'txt-green':'txt-red'}">${Math.abs(lost) === 0 ? '' : (lost > 0 ? '-' : '+')}${Math.abs(lost)}<span class="stat-unit">${t.kg}</span></div></div>
+          <div class="stat-box"><div class="small muted">${esc(isGainGoal ? (A.state.lang === 'ru' ? 'Набрано' : 'Gained') : t.statLost)} <span class="pill-info-sm">${esc(t.fromStart)}</span></div><div class="stat-num ${(isGainGoal ? lost <= 0 : lost >= 0)?'txt-green':'txt-red'}">${Math.abs(lost) === 0 ? '' : (lost > 0 ? '-' : '+')}${Math.abs(lost)}<span class="stat-unit">${t.kg}</span></div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statRemain)}</div><div class="stat-num">${remain}<span class="stat-unit">${t.kg}</span></div></div>
-          <div class="stat-box"><div class="small muted">${esc(t.statAvgKcal)}</div><div class="stat-num">${fmtInt(fStats.avgKcal)}</div></div>
+          <div class="stat-box"><div class="small muted">${esc(t.statAvgKcal)} <span class="pill-info-sm">${esc(t.avgExclToday)}</span></div><div class="stat-num">${fmtInt(fStats.avgKcal)}</div></div>
           <div class="stat-box"><div class="small muted">${esc(t.statAvgProt)}</div><div class="stat-num u-s39">${fStats.avgProt}<span class="stat-unit">${t.g}</span></div></div>
         </div>
-        ${(pace && !targets.isMinor) ? `
+        ${(!targets.isMinor) ? (pace ? `
           <div class="pace-bar">
             <span class="muted">${esc(t.paceLabel)}: <b class="${(isGainGoal ? pace.ratePerWeek >= 0 : pace.ratePerWeek <= 0) ? 'txt-green' : 'txt-red'}">${pace.ratePerWeek > 0 ? '+' : ''}${pace.ratePerWeek} ${esc(t.wkUnit)}</b></span>
             ${pace.etaWeeks != null ? `<span class="semibold u-s26">${esc(t.etaPrefix)} ${pace.etaWeeks} ${esc(pace.etaWeeks === 1 && A.state.lang === 'en' ? 'wk' : t.etaWeeks)}</span>` : ''}
-          </div>` : ''}
+          </div>` : `<div class="pace-bar"><span class="small muted">${esc(t.paceNeed14)}</span></div>`) : ''}
       </div>
 
       <div class="card">
@@ -441,6 +460,11 @@
           <span class="small muted">★ = ${esc(t.proteinPriority)}</span>
         </div>
         <div class="chart-wrap"><div class="chart-tooltip hidden" id="nutr-tooltip"></div><canvas id="nutrition-chart-canvas"></canvas></div>
+        <div class="nutr-legend small muted">
+          <span class="legend-item"><b class="u-s42">●</b>${esc(t.calUnderShort || t.calUnder)}</span>
+          <span class="legend-item"><b class="u-s37">●</b>${esc(t.calGoodShort || t.calGood)}</span>
+          <span class="legend-item"><b class="u-s43">●</b>${esc(t.calOverShort || t.calOver)}</span>
+        </div>
       </div>
 
       <div class="card">
@@ -479,16 +503,16 @@
           <div class="form-row"><label for="set-height">${esc(t.height)}</label><input type="number" inputmode="numeric" class="input" id="set-height" value="${prof.height}" /></div>
         </div>
         <div class="grid-3">
-          <div class="form-row"><label for="set-sw">${esc(t.startWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="set-sw" value="${prof.startWeight}" /></div>
-          <div class="form-row"><label for="set-cw">${esc(t.curWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="set-cw" value="${prof.currentWeight}" /></div>
-          <div class="form-row"><label for="set-tw">${esc(t.targetWeightLabel)}</label><input type="number" step="0.01" inputmode="decimal" class="input" id="set-tw" value="${prof.targetWeight}" /></div>
+          <div class="form-row"><label for="set-sw">${esc(t.startWeightLabel)}</label><input type="text" inputmode="decimal" class="input" id="set-sw" value="${prof.startWeight}" /></div>
+          <div class="form-row"><label for="set-cw">${esc(t.curWeightLabel)}</label><input type="text" inputmode="decimal" class="input" id="set-cw" value="${curW}" /></div>
+          <div class="form-row"><label for="set-tw">${esc(t.targetWeightLabel)}</label><input type="text" inputmode="decimal" class="input" id="set-tw" value="${prof.targetWeight}" /></div>
         </div>
         <div class="form-row">
           <label for="set-pal">${esc(t.activityLabel)}</label>
-          <select class="select" id="set-pal">${t.palOptions.map(o => `<option value="${o.v}" ${Number(prof.pal)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select>
+          <select class="select" id="set-pal">${t.palOptions.map(o => `<option value="${o.v}" ${Number(prof.pal)===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}${hasPalPreset ? '' : `<option value="${prof.pal}" selected>×${prof.pal} (${A.state.lang==='ru'?'по тренду / свой':'custom / trend'})</option>`}</select>
           <div class="small muted u-s31">${esc(t.activityHint)}</div>
         </div>
-        <div class="form-row"><label for="set-def">${esc(t.deficitLabel)}</label><select class="select" id="set-def" ${prof.age < ADULT_AGE ? 'disabled' : ''}>${t.deficitOptions.map(o => `<option value="${o.v}" ${(prof.age < ADULT_AGE ? 0 : (prof.deficitPct!=null?Number(prof.deficitPct):20))===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}</select>
+        <div class="form-row"><label for="set-def">${esc(t.deficitLabel)}</label><select class="select" id="set-def" ${prof.age < ADULT_AGE ? 'disabled' : ''}>${t.deficitOptions.map(o => `<option value="${o.v}" ${curDefVal===o.v?'selected':''}>${esc(o.t)}</option>`).join('')}${hasDefPreset ? '' : `<option value="${curDefVal}" selected>-${curDefVal}%</option>`}</select>
           <div class="small ${prof.age < ADULT_AGE ? '' : 'hidden'} u-s59" id="set-minor-hint">${esc(t.minorLockHint)}</div></div>
 
         <div class="form-row">
@@ -499,10 +523,11 @@
             </span>
             <span class="pill u-s61" id="set-prate-val">${prof.proteinPerKg} ${t.g}/${t.kg}</span>
           </div>
-          <input type="range" class="px-range" min="1.6" max="2.2" step="0.1" value="${prof.proteinPerKg}" id="set-prate" aria-label="${esc(t.proteinRateLabel)}" />
+          <input type="range" class="px-range" min="0.8" max="2.2" step="0.1" value="${prof.proteinPerKg}" id="set-prate" aria-label="${esc(t.proteinRateLabel)}" />
           <div class="u-s100" id="set-p-presets">
-            ${[1.6, 1.8, 2.0, 2.2].map(v => `<button type="button" class="chip ${Number(prof.proteinPerKg)===v?'active':''} u-s101" data-pr="${v}">${v.toFixed(1)}</button>`).join('')}
+            ${[1.0, 1.2, 1.6, 1.8, 2.0].map(v => `<button type="button" class="chip ${Number(prof.proteinPerKg)===v?'active':''} u-s101" data-pr="${v}">${v.toFixed(1)}</button>`).join('')}
           </div>
+          <div class="small muted u-s31">${esc(t.proteinPresetsHint)}</div>
         </div>
 
         <label class="toggle-row">
@@ -512,12 +537,24 @@
             <span class="toggle-track"><span class="toggle-knob"></span></span>
           </span>
         </label>
-        <div class="sub-card small u-s30">
+        <div class="sub-card small u-s30" id="set-targets-preview">
           <div>${A.state.lang === 'ru' ? 'Баз. обмен (BMR)' : 'BMR'}: <b>${fmtInt(targets.bmr)}</b> · ${A.state.lang === 'ru' ? 'Норма (TDEE)' : 'TDEE'}: <b>${fmtInt(targets.tdee)}</b> · ${esc(t.goal)}: <b class="u-s37">${fmtInt(targets.targetKcal)} ${t.kcal}</b></div>
-          <div class="u-s31">${t.pShort}: <b class="u-s39">${targets.proteinG}${t.g}</b> · ${t.fShort}: <b>${targets.fatG}${t.g}</b> · ${t.cShort}: <b>${targets.carbG}${t.g}</b></div>
+          <div class="u-s31" id="set-macros-preview">${t.pShort}: <b class="u-s39">${targets.proteinG}${t.g}</b> · ${t.fShort}: <b>${targets.fatG}${t.g}</b> · ${t.cShort}: <b>${targets.carbG}${t.g}</b></div>
           ${targets.floorClamped ? `<div class="u-s102">${esc(t.floorNote)}</div>` : ''}
           ${targets.belowBmrWarning ? `<div class="u-s103">${esc(t.bmrWarn)}</div>` : ''}
         </div>
+        ${(!targets.isMinor) ? `
+        <div class="sub-card small adaptive-card">
+          <div class="row-between">
+            <b>${esc(t.adaptiveTitle)}</b>
+            ${adaptive.ready ? `<span class="pill">${fmtInt(adaptive.estimatedTdee)} ${t.kcal}</span>` : ''}
+          </div>
+          ${adaptive.ready ? `
+            <div class="u-s31 muted">${A.state.lang==='ru' ? `За ${adaptive.spanDays} дн. (${adaptive.loggedDays} полн. дн. еды, ср. ${fmtInt(adaptive.avgIntake)} ккал, темп ${adaptive.ratePerWeek>0?'+':''}${adaptive.ratePerWeek} кг/нед). По формуле: ${fmtInt(adaptive.formulaTdee)} ккал.` : `${adaptive.spanDays}d window (${adaptive.loggedDays} full days, avg ${fmtInt(adaptive.avgIntake)} kcal, pace ${adaptive.ratePerWeek>0?'+':''}${adaptive.ratePerWeek} kg/wk). Formula: ${fmtInt(adaptive.formulaTdee)} kcal.`}</div>
+            <div class="u-s31 muted">${esc(t.adaptiveNote)}</div>
+            ${Math.abs(adaptive.impliedPal - Number(prof.pal)) >= 0.05 ? `<button type="button" class="btn btn-sm u-s30" id="btn-apply-adaptive">${esc(t.adaptiveApplyBtn)} ×${adaptive.impliedPal}</button>` : ''}
+          ` : `<div class="u-s31 muted">${esc(adaptive.reason === 'stale' ? (A.state.lang==='ru' ? 'Нет свежих взвешиваний (последнее старше 21 дн.)' : 'No recent weigh-ins (latest older than 21 days)') : ((adaptive.daysRemaining === 0 && adaptive.weighInsRemaining === 0 && adaptive.foodDaysRemaining === 0 && adaptive.balancedHalves === false) ? t.adaptiveUnbalancedHint : (A.state.lang==='ru' ? `${t.adaptiveNotReady} (${adaptive.spanDays||0}/14 дн. · ${adaptive.weighIns||0}/6 вес · ${adaptive.loggedDays||0}/${(adaptive.loggedDays||0)+(adaptive.foodDaysRemaining||0)} еда)` : `${t.adaptiveNotReady} (${adaptive.spanDays||0}/14 d · ${adaptive.weighIns||0}/6 wt · ${adaptive.loggedDays||0}/${(adaptive.loggedDays||0)+(adaptive.foodDaysRemaining||0)} food)`)))}</div>`}
+        </div>` : ''}
         <button class="btn btn-ink u-s97" id="set-save-btn">${esc(t.recalcApply)}</button>
       </div>
 
@@ -527,6 +564,10 @@
           <div class="bold u-s32">${esc(t.backupTitle)}</div>
         </div>
         <div class="small muted u-s30">${esc(t.backupProtected)}</div>
+        ${storDiag.lastLsError ? `<div class="sub-card small stor-err">${esc(t.lsQuotaWarn)}</div>` : ''}
+        ${(storDiag.lastNativeStateError || storDiag.lastNativePhotosError) ? `<div class="sub-card small stor-err">${esc(t.nativeBackupWarn)}</div>` : ''}
+        ${storDiag.idbTimedOut ? `<div class="sub-card small stor-err">${esc(A.state.lang==='ru' ? 'IndexedDB временно недоступна (таймаут). Перезапустите приложение или сделайте экспорт JSON.' : 'IndexedDB timed out. Restart the app or export a JSON backup.')}</div>` : ''}
+        ${storDiag.photosLoaded === false ? `<div class="sub-card small stor-err">${esc(t.photosNotLoadedWarn)}</div>` : ''}
         ${showBackupReminder ? `<div class="sub-card small u-s106"><span>${esc(t.backupRemindText)}</span><button type="button" class="btn btn-sm btn-ink u-s107" id="btn-backup-quick">${esc(t.backupQuickBtn)}</button></div>` : ''}
         <div class="u-s41">
           <button class="btn btn-ink" id="btn-export">${esc(t.exportBtn)}</button>
@@ -559,7 +600,7 @@
         const s2 = getWeightSeries(A.state.chartScale);
         const pd = s2.length >= 2 ? round2(s2[s2.length - 1].w - s2[0].w) : null;
         const pdEl = document.getElementById('prog-period-delta');
-        if (pdEl) pdEl.innerHTML = pd !== null ? `<span class="pill ${(isGainGoal ? pd>=0 : pd<=0)?'pill-pos':'pill-neg'}">${pd>0?'+':''}${pd} ${t.kg}</span>` : '';
+        if (pdEl) pdEl.innerHTML = pd !== null ? `<span class="pill ${(isGainGoal ? pd>=0 : pd<=0)?'pill-pos':'pill-neg'}">${esc(fmtDeltaLbl(s2))}</span>` : '';
         A.drawWeightChart();
         A.saveState(true);
       };
@@ -575,23 +616,38 @@
     el.querySelectorAll('[data-setsex]').forEach(b => { b.onclick = () => { el.querySelectorAll('[data-setsex]').forEach(x => x.classList.toggle('active', x === b)); }; });
 
     const prRange = document.getElementById('set-prate');
+    const setMacrosPrev = document.getElementById('set-macros-preview');
     const syncPrate = val => {
       prRange.value = val;
       document.getElementById('set-prate-val').textContent = `${val} ${t.g}/${t.kg}`;
       el.querySelectorAll('[data-pr]').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-pr')) === Number(val)));
+      if (setMacrosPrev) {
+        const pTg = calcTargets({ ...prof, proteinPerKg: Number(val) || prof.proteinPerKg, useTargetForProtein: document.getElementById('set-ptarget').checked });
+        setMacrosPrev.innerHTML = `${t.pShort}: <b class="u-s39">${pTg.proteinG}${t.g}</b> · ${t.fShort}: <b>${pTg.fatG}${t.g}</b> · ${t.cShort}: <b>${pTg.carbG}${t.g}</b>`;
+      }
     };
     prRange.oninput = e => syncPrate(e.target.value);
     el.querySelectorAll('[data-pr]').forEach(b => { b.onclick = () => syncPrate(b.getAttribute('data-pr')); });
+    const ptChk = document.getElementById('set-ptarget');
+    if (ptChk) ptChk.onchange = () => syncPrate(prRange.value);
 
     const setAgeEl = document.getElementById('set-age');
     const setDefEl = document.getElementById('set-def');
     const setMinorHint = document.getElementById('set-minor-hint');
+    let lastAdultDefVal = setDefEl && Number(setDefEl.value) > 0 ? setDefEl.value : String(curDefVal > 0 ? curDefVal : 20);
+    if (setDefEl) {
+      setDefEl.onchange = () => { if (!setDefEl.disabled && Number(setDefEl.value) >= 0) lastAdultDefVal = setDefEl.value; };
+    }
     if (setAgeEl && setDefEl) {
       setAgeEl.oninput = () => {
         const a = parseNum(setAgeEl.value);
-        // Fail-closed: empty, invalid, or < 18 keeps deficit locked
         const minorOrInvalid = !Number.isFinite(a) || a <= 0 || Math.floor(a) < ADULT_AGE;
-        if (minorOrInvalid) setDefEl.value = '0';
+        if (minorOrInvalid) {
+          if (!setDefEl.disabled) lastAdultDefVal = setDefEl.value;
+          setDefEl.value = '0';
+        } else if (setDefEl.disabled) {
+          setDefEl.value = lastAdultDefVal;
+        }
         setDefEl.disabled = minorOrInvalid;
         if (setMinorHint) setMinorHint.classList.toggle('hidden', !minorOrInvalid);
       };
@@ -600,8 +656,8 @@
     document.getElementById('set-save-btn').onclick = () => {
       const actSex = el.querySelector('[data-setsex].active'); if (actSex) prof.sex = actSex.getAttribute('data-setsex');
       const rawEnteredAge = parseNum(document.getElementById('set-age').value);
-      if (!Number.isFinite(rawEnteredAge) || rawEnteredAge <= 0) {
-        A.showToast(T().ageMinErr, null, 3800);
+      if (!Number.isFinite(rawEnteredAge) || rawEnteredAge <= 0 || rawEnteredAge > 120) {
+        A.showToast(rawEnteredAge > 120 ? (A.state.lang === 'ru' ? 'Возраст: 16–120 лет' : 'Age: 16–120') : T().ageMinErr, null, 3800);
         return;
       }
       const flooredAge = Math.floor(rawEnteredAge);
@@ -634,13 +690,29 @@
       A.saveState(false, true); A.renderAll();
       if (under18) A.showToast(T().ageMinErr, null, 3800);
     };
+    const applyAdaptBtn = document.getElementById('btn-apply-adaptive');
+    if (applyAdaptBtn && adaptive.ready) {
+      applyAdaptBtn.onclick = () => {
+        prof.pal = clamp(adaptive.impliedPal, 1.1, 2.5);
+        const tk = todayISO();
+        if (A.state.days[tk] && Array.isArray(A.state.days[tk].items) && A.state.days[tk].items.length > 0) A.stampDayTargets(A.state.days[tk], true);
+        A.saveState(true, true); A.renderAll(); A.showToast(`${t.adaptiveApplied} (×${prof.pal})`);
+      };
+    }
     document.getElementById('btn-export').onclick = exportBackup;
     const quickExp = document.getElementById('btn-backup-quick'); if (quickExp) quickExp.onclick = exportBackup;
     document.getElementById('btn-import').onclick = () => { const inp = document.getElementById('backup-file-input'); inp.value = ''; inp.click(); };
     document.getElementById('btn-reset').onclick = () => {
       A.confirmModal(t.resetConfirm, async () => {
         try {
-          await A.storage.resetAll();
+          const rr = await A.storage.resetAll();
+          if (rr && rr.ok === false) {
+            const errs = Array.isArray(rr.errors) ? rr.errors : [];
+            const clearedState = !errs.includes('lsRemove') && !errs.includes('idbClear_appState');
+            if (clearedState) { A.resetInMemoryState(); A.applyTheme(); A.renderAll(); A.showOnboarding(); }
+            A.showToast(T().resetErr, null, 5200);
+            return;
+          }
           A.resetInMemoryState();
           A.applyTheme();
           A.renderAll();
@@ -711,28 +783,62 @@
         const rawText = String(reader.result || '');
         if (!Core.checkJsonDepth(rawText, 32)) throw new Error('json-too-deep');
         const data = JSON.parse(rawText);
-        if (!data || typeof data !== 'object' || !data.state || typeof data.state !== 'object' || !data.state.profile) throw new Error('bad');
-        const nextState = A.mergeState(data.state);
+        const stIn = data && typeof data === 'object' && !Array.isArray(data) ? data.state : null;
+        const prIn = stIn && typeof stIn === 'object' && !Array.isArray(stIn) ? stIn.profile : null;
+        const _ageN = prIn ? parseNum(prIn.age) : NaN;
+        const _cwN = prIn ? parseNum(prIn.currentWeight) : NaN;
+        const _hN = prIn ? parseNum(prIn.height) : NaN;
+        const _swN = prIn ? parseNum(prIn.startWeight) : NaN;
+        const hasValidPr = Boolean(prIn && typeof prIn === 'object' && !Array.isArray(prIn) && (prIn.sex === 'M' || prIn.sex === 'F' || (Number.isFinite(_ageN) && _ageN > 0 && _ageN <= 120) || (Number.isFinite(_cwN) && _cwN >= 25 && _cwN <= 350) || (Number.isFinite(_hN) && _hN >= 120 && _hN <= 240) || (Number.isFinite(_swN) && _swN >= 25 && _swN <= 350)));
+        const validTypes = stIn && (stIn.days == null || (typeof stIn.days === 'object' && !Array.isArray(stIn.days))) && (stIn.weights == null || (typeof stIn.weights === 'object' && !Array.isArray(stIn.weights))) && (stIn.customFoods == null || Array.isArray(stIn.customFoods));
+        if (!hasValidPr || !validTypes || typeof stIn.onboarded !== 'boolean') throw new Error('bad');
+        const nextState = A.mergeState(stIn);
         const nextPhotos = sanitizePhotos(data.photos);
+        const diagPre = (A.storage && typeof A.storage.getDiagnostics === 'function') ? A.storage.getDiagnostics() : {};
+        const hadLoadedPhotos = diagPre.photosLoaded !== false;
         const hasCurrentPhotos = Object.keys(A.photos || {}).length > 0;
         const hasNextPhotos = Object.keys(nextPhotos).length > 0;
-        const confirmMsg = (hasCurrentPhotos && !hasNextPhotos)
-          ? (A.state.lang === 'ru' ? `${T().importConfirm} Текущие фото прогресса также будут удалены.` : `${T().importConfirm} Existing progress photos will also be cleared.`)
-          : T().importConfirm;
+        const confirmMsg = !hadLoadedPhotos
+          ? (A.state.lang === 'ru' ? `${T().importConfirm} Текущие фото не были прочитаны и будут перезаписаны.` : `${T().importConfirm} Existing photos could not be read and will be overwritten.`)
+          : ((hasCurrentPhotos && !hasNextPhotos)
+              ? (A.state.lang === 'ru' ? `${T().importConfirm} Текущие фото прогресса также будут удалены.` : `${T().importConfirm} Existing progress photos will also be cleared.`)
+              : T().importConfirm);
         A.confirmModal(confirmMsg, async () => {
-          const prevState = A.state;
           const prevPhotos = A.photos;
+          let nativePhotoWarn = false;
           try {
-            await A.storage.idbClear('photos');
-            const photoVals = Object.values(nextPhotos);
-            for (const p of photoVals) { const ok = await A.storage.idbPut('photos', p); if (ok === false) throw new Error('idbPut photos failed'); }
-            await A.storage.writeNativePhotosNow(nextPhotos);
+            if (typeof A.storage.replacePhotosAtomic === 'function') {
+              try {
+                await A.storage.replacePhotosAtomic(nextPhotos, prevPhotos);
+              } catch (phErr) {
+                if (phErr && phErr.code === 'RESET_IN_PROGRESS') return;
+                if (phErr && phErr.code === 'NATIVE_PHOTOS_BACKUP_FAILED') nativePhotoWarn = true;
+                else throw phErr;
+              }
+            } else {
+              const cleared = await A.storage.idbClear('photos');
+              if (cleared === false) throw new Error('idbClear photos failed');
+              for (const p of Object.values(nextPhotos)) { const ok = await A.storage.idbPut('photos', p); if (ok === false) throw new Error('idbPut photos failed'); }
+              if (typeof A.storage.writeNativePhotosNow === 'function') {
+                const natRes = await A.storage.writeNativePhotosNow(nextPhotos);
+                if (natRes && !natRes.ok && (!natRes.skipped || natRes.error === 'photos not loaded')) nativePhotoWarn = true;
+              }
+            }
+            const saveRes = A.storage.saveState(nextState, true);
+            if (saveRes && saveRes.skippedReset) return;
+            const idbOk = await saveRes.idbOkPromise;
+            if (!saveRes.lsOk && !idbOk) {
+              if (hadLoadedPhotos && typeof A.storage.replacePhotosAtomic === 'function') {
+                try { await A.storage.replacePhotosAtomic(prevPhotos, nextPhotos); } catch (rbErr) { if (A.logWarn) A.logWarn('importPhotoRollback', rbErr); }
+              }
+              throw new Error('state persist failed');
+            }
             A.state = nextState;
             A.photos = nextPhotos;
-            A.applyTheme(); A.saveState(true, true); A.renderAll(); A.showToast(T().importOk);
+            A.applyTheme(); A.flashStatusSaved(false); A.renderAll();
+            A.showToast((!saveRes.lsOk || !idbOk || nativePhotoWarn) ? T().importPartialWarn : T().importOk, null, (!saveRes.lsOk || !idbOk || nativePhotoWarn) ? 5000 : null);
           } catch (impErr) {
-            A.state = prevState;
-            A.photos = prevPhotos;
+            if (impErr && impErr.code === 'RESET_IN_PROGRESS') return;
             if (A.logWarn) A.logWarn('backupImportApply', impErr);
             A.showToast(T().importErr);
           }

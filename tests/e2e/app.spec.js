@@ -61,6 +61,13 @@ async function completeOnboarding(page, age = 25) {
   await expect(page.locator('#ms-later-btn')).toHaveCount(0);
 }
 
+async function openOptionalNameDetails(page) {
+  const details = page.locator('.en-details');
+  if (await details.count() && !(await details.evaluate(el => el.open))) {
+    await details.locator('summary').first().click();
+  }
+}
+
 async function readStoredState(page) {
   return page.evaluate(() => {
     const raw = localStorage.getItem('check_save_state_v1');
@@ -188,6 +195,8 @@ test('4. recipe keeps macros after custom product deletion and re-save', async (
   await expect(page.locator('#pk-list')).toBeVisible();
 
   await page.locator('#pk-custom-btn').click();
+  await expect(page.locator('#cf-kcal')).toBeVisible();
+  await openOptionalNameDetails(page);
   await expect(page.locator('#cf-ru')).toBeVisible();
   await page.locator('#cf-ru').fill('Ультратест Продукт');
   await page.locator('#cf-en').fill('ZZTestProduct');
@@ -226,6 +235,7 @@ test('4. recipe keeps macros after custom product deletion and re-save', async (
   await expect(page.locator('#rcp-summary')).toBeVisible();
   await expect(page.locator('#rcp-summary')).not.toContainText(/\b0 ккал|0 kcal|\bP 0\b/);
 
+  await openOptionalNameDetails(page);
   await page.locator('#cf-ru').fill('Ультратест Рецепт');
   await page.locator('#cf-en').fill('ZZTestRecipe');
   await page.locator('#cf-save').click();
@@ -435,12 +445,12 @@ test('8. a11y smoke: dialogs expose role/aria-modal and header/icon buttons have
   await expect(ob).toHaveAttribute('role', 'dialog');
   await expect(ob).toHaveAttribute('aria-modal', 'true');
 
-  for (const id of ['#hdr-theme-btn', '#hdr-lang-btn', '#hdr-save-btn']) {
+  for (const id of ['#hdr-theme-btn', '#hdr-save-btn']) {
     await expect(page.locator(id)).toHaveAttribute('aria-label', /\S+/);
   }
 
   await completeOnboarding(page, 25);
-  for (const id of ['#hdr-theme-btn', '#hdr-lang-btn', '#hdr-save-btn']) {
+  for (const id of ['#hdr-theme-btn', '#hdr-save-btn']) {
     await expect(page.locator(id)).toHaveAttribute('aria-label', /\S+/);
   }
 
@@ -508,4 +518,34 @@ test('9. food log add/undo, today weight syncs day.targets, and zero nested inte
   await expect(page.locator('.food-row')).toHaveCount(0);
   await page.locator('.toast-undo-btn').click();
   await expect(page.locator('.food-row')).toHaveCount(1);
+});
+
+test('10. Android back button closes an open modal before exiting the app', async ({ page }) => {
+  await page.addInitScript(() => {
+    let backHandler = null;
+    window.__exitCalls = 0;
+    window.Capacitor = {
+      isNativePlatform: () => false,
+      Plugins: {
+        App: {
+          addListener(event, cb) {
+            if (event === 'backButton') backHandler = cb;
+            return { remove() {} };
+          },
+          exitApp() { window.__exitCalls++; }
+        }
+      }
+    };
+    window.__triggerBackButton = () => {
+      if (typeof backHandler === 'function') backHandler({ canGoBack: false });
+    };
+  });
+
+  await completeOnboarding(page, 25);
+  await page.locator('[data-info="kcal"]').click();
+  await expect(page.locator('#modal-root [role="dialog"]')).toBeVisible();
+
+  await page.evaluate(() => window.__triggerBackButton());
+  await expect(page.locator('#modal-root')).toHaveClass(/hidden/);
+  expect(await page.evaluate(() => window.__exitCalls)).toBe(0);
 });

@@ -521,3 +521,248 @@ test('v1.2.4 audit regression: sanitizeDays keeps newest 5000 days, extreme BJU 
 
   assert.equal(Core.computeWeightPace({ '2024-01-01': 90, '2026-12-20': 75 }, 70), null, 'multi-year gap must not compute fake 30-day pace');
 });
+
+test('v1.3.0: proteinPerKg allows 0.8..2.2 g/kg for older adults and casual dieters', () => {
+  const base = { sex: 'M', age: 68, height: 175, startWeight: 75, currentWeight: 75, targetWeight: 75, startDate: '2026-12-01', pal: 1.2, deficitPct: 0, proteinPerKg: 1.0, useTargetForProtein: false };
+  const s = Core.sanitizeProfile({ ...base, proteinPerKg: 1.0 }, base);
+  assert.equal(s.proteinPerKg, 1.0);
+  const low = Core.sanitizeProfile({ ...base, proteinPerKg: 0.4 }, base);
+  assert.equal(low.proteinPerKg, 0.8);
+  const tg = Core.calcTargets(s);
+  assert.equal(tg.proteinG, 75);
+  assert.equal(tg.minSafe, 1500);
+});
+
+test('v1.3.0: deficit-aware getDayStatus respects minSafe and 70% floor on adult deficit', () => {
+  const days = {
+    '2026-12-17': { targets: { targetKcal: 2257, proteinG: 140, deficitPct: 20, minSafe: 1500, isMinor: false }, items: [{ meal: 'lunch', grams: 100, kcal100: 700, p100: 40, f100: 20, c100: 60 }, { meal: 'dinner', grams: 100, kcal100: 950, p100: 50, f100: 30, c100: 90 }] },
+    '2026-12-22': { targets: { targetKcal: 2257, proteinG: 140, deficitPct: 20, minSafe: 1500, isMinor: false }, items: [{ meal: 'lunch', grams: 100, kcal100: 778, p100: 37, f100: 32, c100: 86 }] }
+  };
+  const okDay = Core.getDayStatus(days, '2026-12-17');
+  assert.equal(okDay.status, 'green');
+  assert.equal(okDay.star, false, 'star must depend only on protein');
+  assert.equal(okDay.lowerKcal, 1580);
+  const lowDay = Core.getDayStatus(days, '2026-12-22');
+  assert.equal(lowDay.status, 'blue');
+  const maintBounds = Core.computeDayBounds({ targetKcal: 2000, deficitPct: 0, minSafe: 1500, isMinor: false });
+  assert.equal(maintBounds.lowerKcal, 1700);
+  const minorBounds = Core.computeDayBounds({ targetKcal: 2000, deficitPct: 20, minSafe: 1500, isMinor: true });
+  assert.equal(minorBounds.lowerKcal, 1700);
+  const clampedBounds = Core.computeDayBounds({ targetKcal: 1200, deficitPct: 20, minSafe: 1200, isMinor: false });
+  assert.equal(clampedBounds.lowerKcal, 1020);
+});
+
+test('v1.3.0: computeWeightPace & computeAdaptiveTDEE require >=14 days and ignore today', () => {
+  const shortW = { '2026-12-17': 78.8, '2026-12-19': 77.7, '2026-12-21': 78.3, '2026-12-23': 77.65 };
+  assert.equal(Core.computeWeightPace(shortW, 70), null, '6 days must not produce fake pace/ETA');
+  const prof = { sex: 'M', age: 25, height: 180, currentWeight: 78, targetWeight: 72, pal: 1.55, deficitPct: 20, proteinPerKg: 1.6 };
+  const notReady = Core.computeAdaptiveTDEE(shortW, {}, prof, new Date('2026-12-23T12:00:00'));
+  assert.equal(notReady.ready, false);
+
+  const w = {};
+  const d = {};
+  for (let i = 0; i < 20; i++) {
+    const dt = new Date(Date.UTC(2026, 11, 1 + i));
+    const iso = dt.toISOString().slice(0, 10);
+    w[iso] = Number((80 - i * 0.0714).toFixed(2));
+    d[iso] = { items: [{ meal: 'lunch', grams: 100, kcal100: 1800, p100: 100, f100: 50, c100: 100 }] };
+  }
+  const ad = Core.computeAdaptiveTDEE(w, d, prof, new Date('2026-12-21T12:00:00'));
+  assert.equal(ad.ready, true);
+  assert.ok(Math.abs(ad.estimatedTdee - 2350) < 40, `expected ~2350, got ${ad.estimatedTdee}`);
+  assert.ok(ad.impliedPal >= 1.2 && ad.impliedPal <= 1.5, `unexpected impliedPal: ${ad.impliedPal}`);
+});
+
+test('v1.3.0: sumDayMacros rounds once per day to prevent drift', () => {
+  const days = {
+    '2026-12-10': {
+      items: Array.from({ length: 10 }, () => ({ meal: 'snacks', grams: 10, kcal100: 104, p100: 1, f100: 1, c100: 1 }))
+    }
+  };
+  assert.equal(Core.sumDayMacros(days, '2026-12-10').kcal, 104);
+});
+
+test('v1.3.0: fuzzy typo tolerance, RU slang, and exact-over-dish search ranking', () => {
+  const items = [
+    { id: 'c_dish', mode: 'dish', ru: 'Курица карри с рисом', en: 'Chicken curry', kcal: 148, p: 10, f: 5, c: 15 },
+    { id: 'c_breast', mode: 'exact', ru: 'Куриная грудка б/к (сырая)', en: 'Chicken breast', kcal: 120, p: 23, f: 2, c: 0 },
+    { id: 'kuraga', mode: 'exact', ru: 'Курага', en: 'Dried apricot', kcal: 241, p: 5, f: 0, c: 51 },
+    { id: 'buck', mode: 'exact', ru: 'Гречка вареная на воде', en: 'Boiled buckwheat', kcal: 101, p: 3.7, f: 1, c: 20 },
+    { id: 'milk', mode: 'exact', ru: 'Молоко 2.5%', en: 'Milk 2.5%', kcal: 54, p: 2.9, f: 2.5, c: 4.8 },
+    { id: 'shav', mode: 'dish', ru: 'Шаурма классическая с курицей', en: 'Classic chicken shawarma', kcal: 198, p: 11, f: 8, c: 20 }
+  ];
+  assert.ok(Core.matchesFoodQuery(items[3], 'гречька'));
+  assert.ok(Core.matchesFoodQuery(items[4], 'малоко'));
+  assert.ok(Core.matchesFoodQuery(items[5], 'шавуха'));
+  assert.ok(Core.matchesFoodQuery(items[1], 'кура'));
+  assert.ok(Core.scoreFoodMatch(items[1], 'курица', 'ru') > Core.scoreFoodMatch(items[0], 'курица', 'ru'));
+  assert.ok(Core.scoreFoodMatch(items[1], 'кура', 'ru') > Core.scoreFoodMatch(items[2], 'кура', 'ru'));
+});
+
+test('v1.3.0 review fix: minor mergeState resets deficitPct/isMinor and legacy targets stay maintenance', () => {
+  const base = { version: 1, onboarded: true, lang: 'ru', theme: 'light', activeTab: 'today', calMonth: '2026-12', chartScale: '30', lastManualBackupAt: 1, profile: { sex: 'M', age: 16, height: 175, startWeight: 70, currentWeight: 70, targetWeight: 70, startDate: '2026-12-01', pal: 1.55, deficitPct: 0, proteinPerKg: 1.6, useTargetForProtein: false }, weights: {}, days: {}, customFoods: [], favorites: [], recent: [], prompts: {} };
+  const imp = Core.mergeState({
+    ...base,
+    days: { '2026-12-10': { targets: { targetKcal: 1500, proteinG: 120, deficitPct: 25, isMinor: false }, items: [{ meal: 'lunch', grams: 100, kcal100: 1900, p100: 120, f100: 50, c100: 150 }] } }
+  }, base);
+  assert.equal(imp.days['2026-12-10'].targets.deficitPct, 0);
+  assert.equal(imp.days['2026-12-10'].targets.isMinor, true);
+  assert.equal(Core.getDayStatus(imp.days, '2026-12-10').status, 'blue');
+
+  const legacyDays = { '2026-12-05': { targets: { targetKcal: 2000, proteinG: 120 }, items: [{ meal: 'lunch', grams: 100, kcal100: 1550, p100: 100, f100: 50, c100: 150 }] } };
+  const adultDefFb = { targetKcal: 2000, proteinG: 120, defPct: 20, minSafe: 1500, isMinor: false };
+  assert.equal(Core.getDayStatus(legacyDays, '2026-12-05', adultDefFb).status, 'blue', 'legacy day without deficitPct must not inherit current deficit');
+});
+
+test('v1.3.0 review fix: computeAdaptiveTDEE [startISO, endISO), staleness, water spike robustness & lopsided pace', () => {
+  const prof = { sex: 'M', age: 25, height: 180, currentWeight: 80, targetWeight: 72, pal: 1.55, deficitPct: 20, proteinPerKg: 1.6 };
+  const w = {}, d = {};
+  for (let i = 0; i < 20; i++) {
+    const iso = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    w[iso] = Number((80 - i * 0.05).toFixed(2));
+    d[iso] = { items: [{ meal: 'lunch', grams: 100, kcal100: 2000, p100: 120, f100: 60, c100: 200 }] };
+  }
+  // 5000 kcal on endISO (Dec 20) MUST NOT affect avgIntake!
+  d['2026-12-20'] = { items: [{ meal: 'lunch', grams: 100, kcal100: 5000, p100: 100, f100: 100, c100: 500 }] };
+  // Single +1.6 kg water spike on Dec 15 MUST NOT destroy Theil-Sen slope!
+  w['2026-12-15'] = 80.9;
+  const ad = Core.computeAdaptiveTDEE(w, d, prof, new Date('2026-12-22T12:00:00'));
+  assert.equal(ad.ready, true);
+  assert.equal(ad.avgIntake, 2000, 'endISO intake must be excluded');
+  assert.ok(ad.estimatedTdee > 2200 && ad.estimatedTdee < 2550, `water spike broke robust slope: ${ad.estimatedTdee}`);
+
+  // Stale data (> 21 days old)
+  const stale = Core.computeAdaptiveTDEE(w, d, prof, new Date('2027-02-15T12:00:00'));
+  assert.equal(stale.ready, false);
+  assert.equal(stale.reason, 'stale');
+
+  // Lopsided cluster (3 points days 1-3, 1 outlier day 15) must return null pace
+  assert.equal(Core.computeWeightPace({ '2026-12-01': 80, '2026-12-02': 80, '2026-12-03': 80, '2026-12-16': 82 }, 72), null);
+});
+
+test('v1.3.0 review fix: MIN_WEIGHT=25, deficitCapped flag, and short alias false positives', () => {
+  const tg25 = Core.calcTargets({ sex: 'F', age: 25, height: 140, currentWeight: 25, pal: 1.2, deficitPct: 0, proteinPerKg: 1.6 });
+  assert.equal(tg25.bmi, 12.8);
+  const capped = Core.calcTargets({ sex: 'M', age: 25, height: 200, currentWeight: 130, pal: 1.9, deficitPct: 35, proteinPerKg: 1.6 });
+  assert.equal(capped.deficitCapped, true);
+  assert.ok(capped.effectiveDefPct < 20);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Филе куриное сырое', en: 'Raw chicken fillet' }, 'сыр'), false);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Макароны отварные', en: 'Boiled pasta' }, 'вкусно'), false);
+});
+
+test('v1.3.0 rev3: future weigh-in cannot hide stale adaptive TDEE and clustered noise keeps right slope sign', () => {
+  const prof = { sex: 'M', age: 25, height: 180, currentWeight: 85, targetWeight: 75, pal: 1.55, deficitPct: 20, proteinPerKg: 1.6 };
+  const oldW = {}, oldD = {};
+  for (let i = 0; i < 16; i++) {
+    const iso = new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+    oldW[iso] = Number((85 - i * 0.05).toFixed(2));
+    oldD[iso] = { items: [{ meal: 'lunch', grams: 100, kcal100: 2000, p100: 120, f100: 60, c100: 200 }] };
+  }
+  oldW['2026-06-15'] = 79.0; // accidental future date!
+  const staleRes = Core.computeAdaptiveTDEE(oldW, oldD, prof, new Date('2026-06-01T12:00:00'));
+  assert.equal(staleRes.ready, false);
+  assert.equal(staleRes.reason, 'stale');
+
+  // Clustered week-1 slight water rise + 2 points at days 39-40 (true cut ~ -0.7 kg/wk, TDEE ~2775)
+  const cw = {}, cd = {};
+  for (let i = 0; i < 10; i++) {
+    const iso = new Date(Date.UTC(2026, 4, 1 + i)).toISOString().slice(0, 10);
+    cw[iso] = Number((84.8 + i * 0.05).toFixed(2));
+  }
+  cw['2026-06-09'] = 81.0;
+  cw['2026-06-10'] = 80.95;
+  for (let i = 0; i < 40; i++) {
+    const iso = new Date(Date.UTC(2026, 4, 1 + i)).toISOString().slice(0, 10);
+    cd[iso] = { items: [{ meal: 'lunch', grams: 100, kcal100: 2000, p100: 120, f100: 60, c100: 200 }] };
+  }
+  const ad = Core.computeAdaptiveTDEE(cw, cd, prof, new Date('2026-06-11T12:00:00'));
+  assert.equal(ad.ready, true);
+  assert.ok(ad.ratePerWeek < -0.3, `clustered week-1 flipped slope sign: ${ad.ratePerWeek}`);
+  assert.ok(ad.estimatedTdee > 2400, `clustered TDEE collapsed: ${ad.estimatedTdee}`);
+});
+
+test('v1.3.0 rev3: search SHORT_WORD_ONLY bypass closed and long-word prefix typos matched', () => {
+  assert.equal(Core.matchesFoodQuery({ ru: 'Курага', en: 'Dried apricot' }, 'кура'), false);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Простокваша 2.5%', en: 'Sour milk' }, 'прот'), false);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Картофельное пюре', en: 'Mashed potatoes' }, 'картофль'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Сывороточный протеин (WPC 80%)', en: 'Whey protein' }, 'асывороточ'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Сывороточный протеин (WPC 80%)', en: 'Whey protein' }, 'сыворотчный'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Макароны отварные', en: 'Boiled pasta' }, 'амакар'), true);
+});
+
+test('v1.3.0 rev4: dx-weighted Theil-Sen keeps right sign on all 3 clustered-bucket repros', () => {
+  const prof = { sex: 'M', age: 25, height: 180, currentWeight: 80, targetWeight: 72, pal: 1.55, deficitPct: 20, proteinPerKg: 1.6 };
+  // Repro 1: 20 days (d0,d3,d6,d9 rising 80.0->80.6, d19=77.5, d20=77.4 => -2.6 kg real drop)
+  const w1 = { '2026-05-01': 80.0, '2026-05-04': 80.2, '2026-05-07': 80.4, '2026-05-10': 80.6, '2026-05-20': 77.5, '2026-05-21': 77.4 };
+  const d1 = {};
+  for (let i = 0; i < 20; i++) d1[new Date(Date.UTC(2026, 4, 1 + i)).toISOString().slice(0, 10)] = { items: [{ meal: 'lunch', grams: 100, kcal100: 2000, p100: 120, f100: 60, c100: 200 }] };
+  const ad1 = Core.computeAdaptiveTDEE(w1, d1, prof, new Date('2026-05-22T12:00:00'));
+  assert.equal(ad1.ready, true);
+  assert.ok(ad1.ratePerWeek < -0.4, `repro 1 flipped: ${ad1.ratePerWeek}`);
+  assert.ok(ad1.rawEstimatedTdee > 2400, `repro 1 TDEE wrong: ${ad1.rawEstimatedTdee}`);
+
+  // Repro 2: 40 days (d0..d23 rising 84.0->84.69, d39=80.5, d40=80.4 => -3.6 kg real drop)
+  const w2 = {};
+  for (let d = 0; d <= 23; d += 3) w2[new Date(Date.UTC(2026, 4, 1 + d)).toISOString().slice(0, 10)] = Number((84.0 + d * 0.03).toFixed(2));
+  w2[new Date(Date.UTC(2026, 4, 40)).toISOString().slice(0, 10)] = 80.5;
+  w2[new Date(Date.UTC(2026, 4, 41)).toISOString().slice(0, 10)] = 80.4;
+  const d2 = {};
+  for (let i = 0; i < 40; i++) d2[new Date(Date.UTC(2026, 4, 1 + i)).toISOString().slice(0, 10)] = { items: [{ meal: 'lunch', grams: 100, kcal100: 2000, p100: 120, f100: 60, c100: 200 }] };
+  const ad2 = Core.computeAdaptiveTDEE(w2, d2, prof, new Date('2026-06-12T12:00:00'));
+  assert.equal(ad2.ready, true);
+  assert.ok(ad2.ratePerWeek < -0.3, `repro 2 flipped: ${ad2.ratePerWeek}`);
+
+  // Repro 3: 14 days (d0=80, d3=80.3, d6=80.6, d13=78.5, d14=78.4 => -1.6 kg real drop)
+  const w3 = { '2026-05-01': 80.0, '2026-05-04': 80.3, '2026-05-07': 80.6, '2026-05-14': 78.5, '2026-05-15': 78.4 };
+  const p3 = Core.computeWeightPace(w3, 72);
+  assert.ok(p3 && p3.ratePerWeek < -0.3, `repro 3 wrong: ${JSON.stringify(p3)}`);
+});
+
+test('v1.3.0 rev4: last-letter typo prefilter & strict прот word match', () => {
+  assert.equal(Core.matchesFoodQuery({ ru: 'Картофельное пюре', en: 'Mashed potatoes' }, 'картофь'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Макароны отварные', en: 'Boiled pasta' }, 'макап'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Помидор свежий', en: 'Fresh tomato' }, 'помидоя'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Соус помидорный', en: 'Tomato sauce' }, 'помидя'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Шоколад горький', en: 'Dark chocolate' }, 'шоков'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Сывороточный протеин', en: 'Whey protein' }, 'сыворы'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Ягоды протертые', en: 'Mashed berries' }, 'прот'), false);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Картофель на противне', en: 'Oven potato' }, 'прот'), false);
+});
+
+test('v1.3.0 rev5: dx-weighted pairwise Theil-Sen resists +2kg final-day water spikes AND early clusters', () => {
+  const prof = { sex: 'M', age: 25, height: 180, currentWeight: 80, targetWeight: 72, pal: 1.55, deficitPct: 20, proteinPerKg: 1.6 };
+  const mkDays = n => {
+    const d = {};
+    for (let i = 0; i < n; i++) d[new Date(Date.UTC(2026, 4, 1 + i)).toISOString().slice(0, 10)] = { items: [{ meal: 'lunch', grams: 100, kcal100: 2000, p100: 120, f100: 60, c100: 200 }] };
+    return d;
+  };
+  // 14d every 2 days, true -0.50 kg/wk, +2kg spike on day 14
+  const w14 = {};
+  for (let d = 0; d <= 14; d += 2) w14[new Date(Date.UTC(2026, 4, 1 + d)).toISOString().slice(0, 10)] = Number((80 - (0.5 / 7) * d + (d === 14 ? 2.0 : 0)).toFixed(2));
+  const p14 = Core.computeWeightPace(w14, 72);
+  assert.ok(p14 && p14.ratePerWeek < -0.35, `14d +2kg spike flipped: ${JSON.stringify(p14)}`);
+  const ad14 = Core.computeAdaptiveTDEE(w14, mkDays(15), prof, new Date('2026-05-16T12:00:00'));
+  assert.equal(ad14.ready, true);
+  assert.ok(Math.abs(ad14.estimatedTdee - 2550) < 60, `unexpected ad14 TDEE: ${ad14.estimatedTdee}`);
+
+  // 28d with gap (0,3,6,9,12,15,18, 28 +2kg spike)
+  const w28 = {};
+  for (const d of [0, 3, 6, 9, 12, 15, 18, 28]) w28[new Date(Date.UTC(2026, 4, 1 + d)).toISOString().slice(0, 10)] = Number((82 - (0.5 / 7) * d + (d === 28 ? 2.0 : 0)).toFixed(2));
+  const p28 = Core.computeWeightPace(w28, 72);
+  assert.ok(p28 && p28.ratePerWeek < -0.35, `28d gap +2kg spike flipped: ${JSON.stringify(p28)}`);
+
+  // 1 stale weigh-in returns reason: stale AND balancedHalves: false
+  const st1 = Core.computeAdaptiveTDEE({ '2025-01-01': 80 }, {}, prof, new Date('2026-06-01T12:00:00'));
+  assert.equal(st1.reason, 'stale');
+  assert.equal(st1.balancedHalves, false);
+  // Minor returns balancedHalves: false too
+  const mn = Core.computeAdaptiveTDEE({ '2026-05-01': 70 }, {}, { ...prof, age: 16 }, new Date('2026-05-02T12:00:00'));
+  assert.equal(mn.reason, 'minor');
+  assert.equal(mn.balancedHalves, false);
+});
+
+test('v1.3.0 rev5: search covers молочк and blocks Сырки/Сыроежка on сыр', () => {
+  assert.equal(Core.matchesFoodQuery({ ru: 'Молочный коктейль', en: 'Milkshake' }, 'молочк'), true);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Сырки глазированные', en: 'Glazed curd' }, 'сыр'), false);
+  assert.equal(Core.matchesFoodQuery({ ru: 'Сыроежка жареная', en: 'Russula mushroom' }, 'сыр'), false);
+});

@@ -1,0 +1,8 @@
+1.3.0:
+- Protein range expanded to 0.8-2.2 g/kg (presets 1.0-2.0).
+- Deficit-aware calendar threshold (1200/1500 floor & 70% target).
+- Pace & trend TDEE require 14+ days (weighted Theil-Sen).
+- Atomic photo restore in one IndexedDB transaction.
+- Better search (typos, slang, exact-first) + 24 RU chain items.
+- Empty placeholders in custom food, decimal keypad, smoother recipe editor.
+- Larger fonts/tap targets for 50+, language moved to Settings, faster intro.

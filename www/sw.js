@@ -1,5 +1,5 @@
-// Check Save v1.2.6 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
-const CACHE_NAME = 'check-save-v1.2.6';
+// Check Save v1.3.0 — Offline Service Worker (Web/PWA only; skipped inside native Capacitor)
+const CACHE_NAME = 'check-save-v1.3.0';
 const ASSETS = [
   './',
   './index.html',
@@ -26,7 +26,6 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', event => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(ASSETS))
@@ -67,11 +66,11 @@ self.addEventListener('fetch', event => {
             .then(res => {
               if (timer) clearTimeout(timer);
               if (res && res.ok && !res.redirected) return res;
-              return cache.match('./') || res;
+              return cache.match('./').then(r => r || res);
             })
             .catch(() => {
               if (timer) clearTimeout(timer);
-              return cache.match('./') || new Response('', { status: 503, statusText: 'Offline' });
+              return cache.match('./').then(r => r || new Response('', { status: 503, statusText: 'Offline' }));
             });
         })
       )
@@ -80,7 +79,7 @@ self.addEventListener('fetch', event => {
   }
 
   event.respondWith(
-    caches.match(req).then(cached => {
+    caches.open(CACHE_NAME).then(c => c.match(req)).then(cached => {
       if (cached) return cached;
       return fetch(req)
         .then(res => {

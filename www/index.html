@@ -14,101 +14,18 @@
   <link rel="stylesheet" href="fonts/fonts.css" />
   <link rel="stylesheet" href="styles.css" />
   <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Person",
-      "@id": "https://slavasayver.github.io/#person",
-      "name": "Кузьмин Вячеслав Сергеевич",
-      "alternateName": [
-        "slavasayver",
-        "славасейвер",
-        "SlavaSayver",
-        "Vyacheslav Sergeevich Kuzmin",
-        "Вячеслав Кузьмин"
-      ],
-      "url": "https://slavasayver.github.io/",
-      "jobTitle": "Product Builder, Open-Source & Dataset Author",
-      "identifier": {
-        "@type": "PropertyValue",
-        "propertyID": "ORCID",
-        "value": "0009-0001-1451-4550",
-        "url": "https://orcid.org/0009-0001-1451-4550"
-      },
-      "sameAs": [
-        "https://github.com/slavasayver",
-        "https://huggingface.co/slavasayver",
-        "https://orcid.org/0009-0001-1451-4550",
-        "https://habr.com/ru/users/slavasayver/",
-        "https://vk.ru/slavasayver",
-        "https://www.linkedin.com/in/vyacheslav-kuzmin/",
-        "https://slavasayver.itch.io/",
-        "https://t.me/slavasayver",
-        "https://www.youtube.com/@slavasayver",
-        "https://www.twitch.tv/slavasayver",
-        "https://www.tiktok.com/@slavasayver",
-        "https://www.instagram.com/slavasayver/"
-      ],
-      "knowsAbout": [
-        "Offline-first Apps",
-        "Open Source",
-        "Nutrition Datasets",
-        "LLM Evaluation",
-        "Capacitor",
-        "Android",
-        "Check Save"
-      ]
-    },
-    {
-      "@type": "SoftwareApplication",
-      "@id": "https://slavasayver.github.io/check-save/#app",
-      "name": "Check Save",
-      "alternateName": "Чек Сейв",
-      "operatingSystem": "Android, Web",
-      "applicationCategory": "HealthApplication",
-      "softwareVersion": "1.2.6",
-      "license": "https://opensource.org/licenses/MIT",
-      "url": "https://slavasayver.github.io/check-save/",
-      "downloadUrl": "https://github.com/slavasayver/check-save/releases",
-      "sameAs": [
-        "https://github.com/slavasayver/check-save",
-        "https://slavasayver.itch.io/check-save",
-        "https://alternativeto.net/software/check-save/about/"
-      ],
-      "author": {
-        "@id": "https://slavasayver.github.io/#person"
-      },
-      "publisher": {
-        "@id": "https://slavasayver.github.io/#person"
-      },
-      "offers": {
-        "@type": "Offer",
-        "price": "0",
-        "priceCurrency": "RUB"
-      }
-    },
-    {
-      "@type": "Dataset",
-      "@id": "https://huggingface.co/datasets/slavasayver/checksave-ru-nutrition-bench#dataset",
-      "name": "checksave-ru-nutrition-bench",
-      "version": "1.1.1",
-      "description": "Russian nutrition knowledge base (1,210 foods & dishes), household unit conversions (1,370 rows), and template-disjoint NL food-logging evaluation benchmark (803 cases, 69 contrast pairs, 79 must_abstain) with MLCommons Croissant 1.0 metadata and reproducible baselines.",
-      "license": "https://opensource.org/licenses/MIT",
-      "identifier": "https://doi.org/10.5281/zenodo.25530784",
-      "url": "https://huggingface.co/datasets/slavasayver/checksave-ru-nutrition-bench",
-      "sameAs": [
-        "https://github.com/slavasayver/checksave-ru-nutrition-bench",
-        "https://doi.org/10.5281/zenodo.25530784",
-        "https://doi.org/10.5281/zenodo.25530785"
-      ],
-      "creator": {
-        "@id": "https://slavasayver.github.io/#person"
-      }
-    }
-  ]
-}
-</script>
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Check Save",
+    "alternateName": "Чек Сейв",
+    "operatingSystem": "Android, Web",
+    "applicationCategory": "HealthApplication",
+    "softwareVersion": "1.3.0",
+    "license": "https://opensource.org/licenses/MIT",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "RUB" }
+  }
+  </script>
 </head>
 <body>
 
@@ -135,7 +52,6 @@
       </div>
       <div class="header-actions">
         <button class="hdr-btn" id="hdr-theme-btn" title="Theme"></button>
-        <button class="hdr-btn" id="hdr-lang-btn" title="RU / EN">RU</button>
         <button class="hdr-btn" id="hdr-save-btn" title="Save"></button>
       </div>
     </header>

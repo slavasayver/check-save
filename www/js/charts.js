@@ -61,6 +61,7 @@
     const colCard = cs.getPropertyValue('--card').trim();
 
     if (!series || series.length < 2) {
+      if (canvas._tipTimer) { clearTimeout(canvas._tipTimer); canvas._tipTimer = null; }
       if (tooltipEl) tooltipEl.classList.add('hidden');
       canvas.onpointerdown = null;
       canvas.onpointermove = null;
@@ -87,7 +88,9 @@
     minV = Math.floor(minV - span * 0.14);
     maxV = Math.ceil(maxV + span * 0.14);
 
-    const padL = 34, padR = 18, padT = 18, padB = 26;
+    ctx.font = '500 10.5px "Golos Text", sans-serif';
+    const maxTickW = ctx.measureText(String(Math.ceil(maxV) + '.5')).width;
+    const padL = Math.max(40, Math.ceil(maxTickW) + 10), padR = 18, padT = 18, padB = 26;
     const plotW = cssW - padL - padR;
     const plotH = cssH - padT - padB;
     const xs = computeTimeAxisX(series, padL, plotW);
@@ -216,11 +219,11 @@
         tooltipEl.classList.remove('hidden');
         tooltipEl.innerHTML = `<div class="semibold chart-tip-main">${esc(pt.date)}: ${esc(pt.w)} ${esc(t.kg)}</div><div class="small chart-tip-prot">${esc(t.avg7Line)}: ${esc(pt.avg7)} ${esc(t.kg)}</div>`;
       };
-      let tipTimer = null;
-      const hideTip = () => { clearTimeout(tipTimer); tooltipEl.classList.add('hidden'); };
-      canvas.onpointerdown = e => { clearTimeout(tipTimer); handlePointer(e.clientX); };
+      if (canvas._tipTimer) clearTimeout(canvas._tipTimer);
+      const hideTip = () => { clearTimeout(canvas._tipTimer); canvas._tipTimer = null; tooltipEl.classList.add('hidden'); };
+      canvas.onpointerdown = e => { clearTimeout(canvas._tipTimer); handlePointer(e.clientX); };
       canvas.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
-      canvas.onpointerup = e => { if (e.pointerType !== 'mouse') { clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 2200); } };
+      canvas.onpointerup = e => { if (e.pointerType !== 'mouse') { clearTimeout(canvas._tipTimer); canvas._tipTimer = setTimeout(hideTip, 2200); } };
       canvas.onpointerleave = hideTip;
       canvas.onpointercancel = hideTip;
     }
@@ -253,15 +256,16 @@
 
     const days7 = [];
     const now = new Date();
+    now.setHours(12, 0, 0, 0);
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(now);
-      d.setDate(now.getDate() - i);
+      const d = new Date(now.getTime());
+      d.setDate(d.getDate() - i);
       const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
       days7.push({ iso, label: `${pad2(d.getDate())}`, info: getDayStatus(iso, targets) });
     }
     const safeTargetKcal = (targets && Number.isFinite(targets.targetKcal) && targets.targetKcal > 0) ? targets.targetKcal : 2000;
     const maxK = Math.max(safeTargetKcal * 1.15, ...days7.map(x => x.info.sum.kcal), 1500);
-    const padL = 10, padR = 10, padT = 18, padB = 22;
+    const padL = 10, padR = 38, padT = 26, padB = 22;
     const plotW = cssW - padL - padR;
     const plotH = cssH - padT - padB;
     const slotW = plotW / 7;
@@ -277,6 +281,10 @@
     ctx.lineTo(cssW - padR, yTarget);
     ctx.stroke();
     ctx.restore();
+    ctx.fillStyle = colMuted;
+    ctx.font = '600 10px "Golos Text", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${Math.round(safeTargetKcal)}`, cssW - 2, Math.max(11, yTarget + 3));
 
     days7.forEach((d, i) => {
       const cx = padL + i * slotW + slotW / 2;
@@ -289,16 +297,23 @@
       if (ctx.roundRect) ctx.roundRect(cx - barW / 2, topY, barW, h, [5, 5, 2, 2]);
       else ctx.rect(cx - barW / 2, topY, barW, h);
       ctx.fill();
+      if (val > 0) {
+        const kLbl = val >= 1000 ? `${(val / 1000).toFixed(1)}k` : `${val}`;
+        ctx.fillStyle = colMuted;
+        ctx.font = '600 9.5px "Golos Text", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(kLbl, cx, topY - (d.info.star ? 13 : 4));
+      }
       if (d.info.star) {
         ctx.fillStyle = colGold;
-        ctx.font = '700 10px "Golos Text", sans-serif';
+        ctx.font = '700 11px "Golos Text", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('★', cx, topY - 4);
+        ctx.fillText('★', cx, topY - 3);
       }
       ctx.fillStyle = colMuted;
-      ctx.font = '500 10.5px "Golos Text", sans-serif';
+      ctx.font = '600 11px "Golos Text", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(d.label, cx, cssH - 6);
+      ctx.fillText(d.label, cx, cssH - 5);
     });
 
     if (tooltipEl) {
@@ -309,11 +324,11 @@
         tooltipEl.classList.remove('hidden');
         tooltipEl.innerHTML = `<span class="semibold chart-tip-main">${esc(d.iso.slice(5))}: ${esc(d.info.sum.kcal)} ${esc(t.kcal)}</span> · <span class="semibold chart-tip-prot">${esc(t.pShort)} ${esc(d.info.sum.p)}${esc(t.g)}</span>`;
       };
-      let tipTimer = null;
-      const hideTip = () => { clearTimeout(tipTimer); tooltipEl.classList.add('hidden'); };
-      canvas.onpointerdown = e => { clearTimeout(tipTimer); handlePointer(e.clientX); };
+      if (canvas._tipTimer) clearTimeout(canvas._tipTimer);
+      const hideTip = () => { clearTimeout(canvas._tipTimer); canvas._tipTimer = null; tooltipEl.classList.add('hidden'); };
+      canvas.onpointerdown = e => { clearTimeout(canvas._tipTimer); handlePointer(e.clientX); };
       canvas.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') handlePointer(e.clientX); };
-      canvas.onpointerup = e => { if (e.pointerType !== 'mouse') { clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 2200); } };
+      canvas.onpointerup = e => { if (e.pointerType !== 'mouse') { clearTimeout(canvas._tipTimer); canvas._tipTimer = setTimeout(hideTip, 2200); } };
       canvas.onpointerleave = hideTip;
       canvas.onpointercancel = hideTip;
     }

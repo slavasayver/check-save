@@ -185,7 +185,7 @@ test('audit: i18n RU/EN key parity & Android/RuStore 2026 static compliance', ()
   const viewsTxt = fs.readFileSync(path.join(root, 'www/js/views.js'), 'utf8');
   assert.ok(viewsTxt.includes('pace.etaWeeks === 1'), 'etaWeeks pluralization bug must stay fixed');
   assert.ok(!viewsTxt.includes('t.etaWeeks === 1'), 'old t.etaWeeks === 1 bug detected');
-  assert.ok(viewsTxt.includes('const prevState = A.state;'), 'backupImport rollback guard missing');
+  assert.ok(viewsTxt.includes("RESET_IN_PROGRESS") && viewsTxt.includes("NATIVE_PHOTOS_BACKUP_FAILED") && viewsTxt.includes("if (!saveRes.lsOk && !idbOk)"), 'backupImport atomic guard missing');
 
   const foodTxt = fs.readFileSync(path.join(root, 'www/js/food.js'), 'utf8');
   assert.ok(foodTxt.includes('let fdSaving = false;'), 'fd-save double-tap guard missing');
